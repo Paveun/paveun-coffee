@@ -28,7 +28,7 @@ h1 {
   letter-spacing: .1em;
   padding-left: .1em;
   text-transform: uppercase;
-  text-shadow: 0 8px 32px #0009;
+  text-shadow: 0 .012em .012em #96785b;
 }
 
 button {

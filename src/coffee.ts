@@ -1,10 +1,11 @@
 import dyeShader from "./dye.frag?raw";
+import { createShadow } from "./shadow";
 import { createFlow } from "./flow";
 import fragmentShader from "./coffee.frag?raw";
 import * as THREE from "three";
 import { createWaves } from "./waves";
 
-export function coffee(canvas: HTMLCanvasElement) {
+export function coffee(canvas: HTMLCanvasElement, heading: HTMLElement) {
   const context = canvas.getContext("webgl2", { alpha: true });
   if (!context) return;
 
@@ -16,7 +17,10 @@ export function coffee(canvas: HTMLCanvasElement) {
   let flow: ReturnType<typeof createFlow>;
   let current = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   let next = current.clone();
+  const shadow = createShadow(heading);
   const uniforms = {
+    shadowMap: { value: shadow.texture },
+    shadowSize: { value: shadow.size },
     // Keep the simulation boundaries outside the visible area.
     visible: { value: .90 },
     velocity: { value: new THREE.DataTexture() },
@@ -62,6 +66,11 @@ export function coffee(canvas: HTMLCanvasElement) {
   function draw(now: number) {
     frame = 0;
     const dt = Math.min(0.08, Math.max(0, (now - previous) / 1000));
+    // Slow convection needs fewer frames than active wave fronts.
+    if (!uniforms.reset.value && !motion.matches && remaining <= 0 && dt < .031) {
+      frame = requestAnimationFrame(draw);
+      return;
+    }
     previous = now;
     if (remaining > 0) {
       elapsed += dt;
@@ -93,19 +102,32 @@ export function coffee(canvas: HTMLCanvasElement) {
     if (!motion.matches || remaining > 0) frame = requestAnimationFrame(draw);
   }
 
+  function visibilityChanged() {
+    if (document.hidden) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    } else wake();
+  }
+
+  function updateShadow() {
+    shadow.update(canvas.clientWidth, canvas.clientHeight);
+    wake();
+  }
+
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2, 2048 / Math.max(w, h)));
     renderer.setSize(w, h, false);
     uniforms.aspect.value = w / h;
+    shadow.update(w, h);
     const spacing = Math.max(w, h) / 256;
     const cols = Math.max(3, Math.round(w / spacing));
     const rows = Math.max(3, Math.round(h / spacing));
     const fw = Math.max(4, Math.round(cols/2));
     const fh = Math.max(4, Math.round(rows/2));
     flow = createFlow(fw, fh);
-    const velocity = new THREE.DataTexture(flow.pixels, fw, fh, THREE.RGBAFormat, THREE.FloatType);
+    const velocity = new THREE.DataTexture(flow.pixels, fw, fh, THREE.RGFormat, THREE.FloatType);
     if (context?.getExtension("OES_texture_float_linear")) {
       velocity.magFilter = velocity.minFilter = THREE.LinearFilter;
     }
@@ -124,25 +146,34 @@ export function coffee(canvas: HTMLCanvasElement) {
     wake();
   }
 
-  function stir(x: number, y: number, strength: number) {
-    waves.disturb(x, y, motion.matches ? strength * .2 : strength);
-    if (!motion.matches) {
-      const scale = uniforms.visible.value;
-      flow.stir(.5 + (x - .5) * scale, .5 + (y - .5) * scale, strength * 1.7);
+  function stir(x: number, y: number, strength: number, dx = 0, dy = 0) {
+    // Fill gaps between pointer events, sharing one impulse across the path.
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) * 32));
+    const scale = uniforms.visible.value;
+    for (let i = 0; i < steps; i++) {
+      const px = x - dx * i / steps, py = y - dy * i / steps;
+      waves.disturb(px, py, strength * (motion.matches ? .2 : 1) / steps);
+      if (!motion.matches) {
+        flow.stir(.5 + (px - .5) * scale, .5 + (py - .5) * scale,
+          strength * 1.7 / steps, dx * scale / steps, dy * scale / steps);
+      }
     }
     remaining = 6;
     wake();
   }
 
   resize();
+  document.fonts.addEventListener("loadingdone", updateShadow);
   window.addEventListener("resize", resize);
-  document.addEventListener("visibilitychange", wake);
+  document.addEventListener("visibilitychange", visibilityChanged);
   motion.addEventListener("change", wake);
   return {
     stir,
     dispose() {
+      document.fonts.removeEventListener("loadingdone", updateShadow);
+      shadow.texture.dispose();
       window.removeEventListener("resize", resize);
-      document.removeEventListener("visibilitychange", wake);
+      document.removeEventListener("visibilitychange", visibilityChanged);
       motion.removeEventListener("change", wake);
       cancelAnimationFrame(frame);
       uniforms.heightMap.value.dispose();

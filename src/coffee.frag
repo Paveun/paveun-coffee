@@ -1,5 +1,6 @@
 varying vec2 coord;
-uniform sampler2D heightMap, dyeMap;
+uniform sampler2D heightMap, dyeMap, shadowMap;
+uniform vec2 shadowSize;
 uniform float visible;
 
 // Broad window light and a softer return on the opposite side.
@@ -37,5 +38,13 @@ void main() {
   vec3 light = color * vec3(1.,.9,.72) * (10.*key + 2.5*fill);
   float shading = max(.2, dot(normal, vec3(-.65,.85,1.)));
   vec3 radiance = mix(color*color*shading, light, fresnel);
+  // Project the raised lettering along the key light. A crest shortens
+  // the shadow, and the tilted surface bends its soft edge.
+  vec2 shadowOffset = vec2(.058, -.129) * shadowSize.y;
+  shadowOffset.x *= cell.x / cell.y;
+  vec2 projected = coord - shadowOffset + cell * (vec2(.65,-.85)*height + 5.*normal.xy);
+  vec2 maskUV = .5 + (projected - .5) / shadowSize;
+  float shade = texture2D(shadowMap, maskUV).a;
+  radiance *= 1. - .86 * shade;
   gl_FragColor = vec4(sqrt(radiance), 1.);
 }
