@@ -1,0 +1,44 @@
+varying vec2 coord;
+uniform sampler2D previousDye, velocity;
+uniform float time, aspect, dt;
+uniform bool reset;
+
+float hash(vec2 p) {
+  vec3 q = fract(p.xyx * vec3(.1031, .1030, .0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f*f*(3. - 2.*f);
+  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
+             mix(hash(i + vec2(0,1)), hash(i + 1.), f.x), f.y);
+}
+
+float fbm(vec2 p) {
+  float value = 0.;
+  float weight = .5;
+  for (int i = 0; i < 5; ++i) {
+    value += weight * noise(p);
+    p = mat2(.88,.48,-.48,.88)*p*2. + 100.;
+    weight *= .5;
+  }
+  return value;
+}
+
+void main() {
+  vec2 p = (coord-.5)*vec2(max(aspect,1.), max(1./aspect,1.)) + vec2(1.6, 3.2);
+  vec2 t = time * vec2(.022,-.017);
+  vec2 q = vec2(fbm(p+t), fbm(p+1.-t));
+  vec2 r = vec2(fbm(p+q+vec2(1.7,9.2)-t), fbm(p+q+vec2(8.3,2.8)+t));
+  float source = .48*r.x + .52*fbm(p+r);
+  vec2 border = smoothstep(vec2(0.), vec2(.06), min(coord, 1.-coord));
+  vec2 back = coord - dt*texture2D(velocity, coord).xy*border;
+  // Pack dye into two channels so small changes survive repeated filtering
+  // even without floating-point framebuffer support.
+  float carried = dot(texture2D(previousDye, back).rg, vec2(1., 1./255.));
+  float dye = mix(carried, source, reset ? 1. : 1.-exp(-dt*.18));
+  gl_FragColor = vec4(floor(dye*255.)/255., fract(dye*255.), 0., 1.);
+}
