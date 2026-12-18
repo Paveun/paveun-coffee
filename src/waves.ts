@@ -4,9 +4,19 @@ import { DataUtils } from "three";
 // grid independent of display density bounds the cost on high-DPI screens.
 export function createWaves(width: number, height: number) {
   const size = width * height;
-  const heights = new Float32Array(size);
-  const velocity = new Float32Array(size);
-  const slopes = new Uint16Array(size * 2);
+  const potential = new Float32Array(size);
+  const rate = new Float32Array(size);
+  const curvature = new Float32Array(size);
+  const damping = new Float32Array(size);
+  // Absorb outgoing waves gradually near the screen edges.
+  for (let i = 0; i < size; i++) {
+    const x = i % width, y = Math.floor(i / width);
+    const edge = Math.min(x, y, width - 1 - x, height - 1 - y);
+    damping[i] = .989 - .26 * Math.max(0, 1 - edge / 10) ** 2;
+  }
+  // The same wave potential drives vertical displacement and horizontal flow.
+  const integrated = new Float32Array(size);
+  const surface = new Uint16Array(size * 2);
 
   function disturb(x: number, y: number, strength: number) {
     const cx = x * (width - 1);
@@ -14,30 +24,45 @@ export function createWaves(width: number, height: number) {
     for (let row = Math.max(1, Math.floor(cy) - 8); row <= Math.min(height - 2, cy + 8); row++) {
       for (let col = Math.max(1, Math.floor(cx) - 8); col <= Math.min(width - 2, cx + 8); col++) {
         const r = ((col - cx) ** 2 + (row - cy) ** 2) / 9;
-        // A central dip surrounded by a raised rim conserves displaced volume.
-        velocity[row * width + col] += strength * (r - 1) * Math.exp(-r);
+        // A negative potential pushes the surface outward from the tap.
+        potential[row * width + col] -= strength * Math.exp(-r);
       }
     }
   }
 
+  // Nine-point Laplacian reduces directional bias in expanding wavefronts.
+  function laplace(a: Float32Array, i: number) {
+    const up = i + width, down = i - width;
+    const axial = a[i-1] + a[i+1] + a[up] + a[down];
+    const diagonal = a[up-1] + a[up+1] + a[down-1] + a[down+1];
+    return (4 * axial + diagonal - 20 * a[i]) / 6;
+  }
+
+  // Fixed 180 Hz step. Surface tension acts on curvature, so short
+  // capillary waves travel faster than the broad gravity wave.
   function step() {
     for (let row = 1; row < height - 1; row++) {
       for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
-        const curvature = heights[i-1] + heights[i+1] + heights[i-width] + heights[i+width] - 4 * heights[i];
-        velocity[i] = (velocity[i] + 0.42 * curvature) * 0.972;
+        curvature[i] = laplace(potential, i);
       }
     }
-    for (let i = 0; i < size; i++) heights[i] += velocity[i];
-  }
-
-  function updateSlopes() {
     for (let row = 1; row < height - 1; row++) {
       for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
-        slopes[2 * i] = DataUtils.toHalfFloat(heights[i + 1] - heights[i - 1]);
-        slopes[2 * i + 1] = DataUtils.toHalfFloat(heights[i + width] - heights[i - width]);
+        const acceleration = .14 * curvature[i] - .09 * laplace(curvature, i);
+        rate[i] = (rate[i] + acceleration) * damping[i];
+        integrated[i] += potential[i];
+        potential[i] += rate[i];
       }
     }
   }
 
-  return { slopes, disturb, step, updateSlopes };
+  function updateSurface() {
+    for (let i = 0; i < size; i++) {
+      surface[2*i] = DataUtils.toHalfFloat(-5 * rate[i]);
+      surface[2*i+1] = DataUtils.toHalfFloat(integrated[i]);
+      integrated[i] = 0;
+    }
+  }
+
+  return { surface, disturb, step, updateSurface };
 }

@@ -24,7 +24,7 @@ export function coffee(canvas: HTMLCanvasElement) {
     dyeMap: { value: current.texture },
     dt: { value: 0 },
     reset: { value: true },
-    slopeMap: { value: new THREE.DataTexture() },
+    heightMap: { value: new THREE.DataTexture() },
     aspect: { value: 1 },
     time: { value: 0 },
   };
@@ -63,6 +63,17 @@ export function coffee(canvas: HTMLCanvasElement) {
     frame = 0;
     const dt = Math.min(0.08, Math.max(0, (now - previous) / 1000));
     previous = now;
+    if (remaining > 0) {
+      elapsed += dt;
+      while (elapsed >= 1 / 180) {
+        waves.step();
+        elapsed -= 1 / 180;
+      }
+      remaining -= dt;
+      if (remaining <= 0) waves.surface.fill(0);
+      else waves.updateSurface();
+      uniforms.heightMap.value.needsUpdate = true;
+    }
     if (uniforms.reset.value || !motion.matches) {
       uniforms.dt.value = motion.matches ? 0 : dt;
       uniforms.time.value += uniforms.dt.value;
@@ -77,16 +88,6 @@ export function coffee(canvas: HTMLCanvasElement) {
       [current, next] = [next, current];
       uniforms.dyeMap.value = current.texture;
       uniforms.reset.value = false;
-    }
-    if (remaining > 0) {
-      elapsed += dt;
-      while (elapsed >= 1 / 120) {
-        waves.step();
-        elapsed -= 1 / 120;
-      }
-      remaining -= dt;
-      waves.updateSlopes();
-      uniforms.slopeMap.value.needsUpdate = true;
     }
     renderer.render(scene, camera);
     if (!motion.matches || remaining > 0) frame = requestAnimationFrame(draw);
@@ -114,12 +115,12 @@ export function coffee(canvas: HTMLCanvasElement) {
     next.setSize(cols*2, rows*2);
     uniforms.reset.value = true;
     waves = createWaves(cols, rows);
-    waves.updateSlopes();
-    const map = new THREE.DataTexture(waves.slopes, cols, rows, THREE.RGFormat, THREE.HalfFloatType);
+    waves.updateSurface();
+    const map = new THREE.DataTexture(waves.surface, cols, rows, THREE.RGFormat, THREE.HalfFloatType);
     map.magFilter = map.minFilter = THREE.LinearFilter;
     map.needsUpdate = true;
-    uniforms.slopeMap.value.dispose();
-    uniforms.slopeMap.value = map;
+    uniforms.heightMap.value.dispose();
+    uniforms.heightMap.value = map;
     wake();
   }
 
@@ -129,7 +130,7 @@ export function coffee(canvas: HTMLCanvasElement) {
       const scale = uniforms.visible.value;
       flow.stir(.5 + (x - .5) * scale, .5 + (y - .5) * scale, strength * 1.7);
     }
-    remaining = 4;
+    remaining = 6;
     wake();
   }
 
@@ -144,7 +145,7 @@ export function coffee(canvas: HTMLCanvasElement) {
       document.removeEventListener("visibilitychange", wake);
       motion.removeEventListener("change", wake);
       cancelAnimationFrame(frame);
-      uniforms.slopeMap.value.dispose();
+      uniforms.heightMap.value.dispose();
       uniforms.velocity.value.dispose();
       current.dispose();
       next.dispose();

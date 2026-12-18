@@ -1,6 +1,6 @@
 varying vec2 coord;
-uniform sampler2D previousDye, velocity;
-uniform float time, aspect, dt;
+uniform sampler2D previousDye, velocity, heightMap;
+uniform float time, aspect, dt, visible;
 uniform bool reset;
 
 float hash(vec2 p) {
@@ -36,6 +36,17 @@ void main() {
   float source = .48*r.x + .52*fbm(p+r);
   vec2 border = smoothstep(vec2(0.), vec2(.06), min(coord, 1.-coord));
   vec2 back = coord - dt*texture2D(velocity, coord).xy*border;
+  // Transport the actual surface color with each wave. The green channel
+  // holds the potential integrated over all physics steps since the last frame.
+  vec2 waveUV = .5 + (coord-.5)/visible;
+  if (dt > 0. && all(lessThan(abs(waveUV-.5), vec2(.5)))) {
+    vec2 cell = 1. / vec2(textureSize(heightMap, 0));
+    vec2 travel = .5 * vec2(
+      texture2D(heightMap, waveUV + vec2(cell.x,0.)).g - texture2D(heightMap, waveUV - vec2(cell.x,0.)).g,
+      texture2D(heightMap, waveUV + vec2(0.,cell.y)).g - texture2D(heightMap, waveUV - vec2(0.,cell.y)).g
+    );
+    back -= visible * cell * travel;
+  }
   // Pack dye into two channels so small changes survive repeated filtering
   // even without floating-point framebuffer support.
   float carried = dot(texture2D(previousDye, back).rg, vec2(1., 1./255.));
