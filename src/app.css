@@ -1,22 +1,91 @@
-:root {
-  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
-  background-color: #111111;
-  color: #E8D8C8;
+@font-face {
+  font-family: Outfit;
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("@fontsource/outfit/files/outfit-latin-300-normal.woff2") format("woff2");
 }
 
 body {
   margin: 0;
-  padding: 0;
-  overflow: hidden;
-  min-width: 320px;
-  min-height: 100vh;
+  background: #210a04;
+  color: #e8d8c8;
 }
 
-*, *::before, *::after {
-  box-sizing: border-box;
+main {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse, #190703, #55230d);
+  user-select: none;
 }
 
-#app {
-  width: 100vw;
-  height: 100vh;
+canvas, button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
+
+h1 {
+  position: relative;
+  margin: 0;
+  font: 300 clamp(8vw, 13vh, 15vw)/1 "Outfit", system-ui, sans-serif;
+  letter-spacing: .1em;
+  padding-left: .1em;
+  text-transform: uppercase;
+  text-shadow: 0 .012em .012em #96785b;
+}
+
+button {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pinch-zoom;
+  color: inherit;
+  font: 500 13px system-ui, sans-serif;
+  letter-spacing: .06em;
+  display: grid;
+  align-content: end;
+  padding-bottom: max(5vh, env(safe-area-inset-bottom));
+  text-shadow: 0 1px 5px #170701;
+}
+
+button::before {
+  content: "";
+  position: absolute;
+  inset: 82% 0 0;
+  background: linear-gradient(transparent, #16080275);
+}
+
+button span { position: relative; }
+
+button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -6px;
+}
+
+button::before, button span {
+  transition: opacity .5s;
+}
+
+button.stirred::before, .hidden {
+  opacity: 0;
+}
+
+@media (pointer: coarse) {
+  button span { font-size: 0; }
+  button span::after { content: "Tap to stir"; font-size: 13px; }
+}
+
+canvas:not(.ready) {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button::before, button span { transition: none; }
+}
+
+/* Keep the heading accessible while WebGL renders the visible lettering. */
+h1.rendered { opacity: 0; }

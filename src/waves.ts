@@ -1,0 +1,68 @@
+import { DataUtils } from "three";
+
+// Integrate the damped wave equation on a grid of square cells. Keeping the
+// grid independent of display density bounds the cost on high-DPI screens.
+export function createWaves(width: number, height: number) {
+  const size = width * height;
+  const potential = new Float32Array(size);
+  const rate = new Float32Array(size);
+  const curvature = new Float32Array(size);
+  const damping = new Float32Array(size);
+  // Leave a weak reflected wave when a front reaches the boundary.
+  for (let i = 0; i < size; i++) {
+    const x = i % width, y = Math.floor(i / width);
+    const edge = Math.min(x, y, width - 1 - x, height - 1 - y);
+    damping[i] = .986 - .038 * Math.max(0, 1 - edge / 7) ** 2;
+  }
+  // The same wave potential drives vertical displacement and horizontal flow.
+  const integrated = new Float32Array(size);
+  const surface = new Uint16Array(size * 2);
+
+  function disturb(x: number, y: number, strength: number) {
+    const cx = x * (width - 1);
+    const cy = y * (height - 1);
+    for (let row = Math.max(1, Math.floor(cy) - 8); row <= Math.min(height - 2, cy + 8); row++) {
+      for (let col = Math.max(1, Math.floor(cx) - 8); col <= Math.min(width - 2, cx + 8); col++) {
+        const r = ((col - cx) ** 2 + (row - cy) ** 2) / 9;
+        // A negative potential pushes the surface outward from the tap.
+        potential[row * width + col] -= strength * Math.exp(-r);
+      }
+    }
+  }
+
+  // Nine-point Laplacian reduces directional bias in expanding wavefronts.
+  function laplace(a: Float32Array, i: number) {
+    const up = i + width, down = i - width;
+    const axial = a[i-1] + a[i+1] + a[up] + a[down];
+    const diagonal = a[up-1] + a[up+1] + a[down-1] + a[down+1];
+    return (4 * axial + diagonal - 20 * a[i]) / 6;
+  }
+
+  // Fixed 135 Hz step. Surface tension acts on curvature, so short
+  // capillary waves travel faster than the broad gravity wave.
+  function step() {
+    for (let row = 1; row < height - 1; row++) {
+      for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
+        curvature[i] = laplace(potential, i);
+      }
+    }
+    for (let row = 1; row < height - 1; row++) {
+      for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
+        const acceleration = .16 * curvature[i] - .045 * laplace(curvature, i);
+        rate[i] = (rate[i] + acceleration) * damping[i];
+        integrated[i] += potential[i];
+        potential[i] += rate[i];
+      }
+    }
+  }
+
+  function updateSurface() {
+    for (let i = 0; i < size; i++) {
+      surface[2*i] = DataUtils.toHalfFloat(-5 * rate[i]);
+      surface[2*i+1] = DataUtils.toHalfFloat(integrated[i]);
+      integrated[i] = 0;
+    }
+  }
+
+  return { surface, disturb, step, updateSurface };
+}

@@ -1,0 +1,75 @@
+// Semi-Lagrangian velocity advection followed by pressure projection.
+// Distances and velocities are measured in grid cells and cells/second.
+export function createFlow(w: number, h: number) {
+  const field = () => new Float32Array(w * h);
+  const u = field(), v = field(), nextU = field(), nextV = field();
+  const pressure = field(), divergence = field();
+  const pixels = new Float32Array(w * h * 2);
+  const scale = Math.min(w, h);
+  let angle = 0;
+
+  function stir(x: number, y: number, strength: number, travelX = 0, travelY = 0) {
+    // Offset each impulse so repeated taps exchange liquid with their surroundings.
+    const dragging = travelX !== 0 || travelY !== 0;
+    if (!dragging) angle += 2.4;
+    const radius = scale * .12;
+    const offset = dragging ? 0 : radius * .46;
+    const cx = x * w + Math.cos(angle) * offset;
+    const cy = y * h + Math.sin(angle) * offset;
+    const reach = Math.ceil(3 * radius);
+    for (let j = Math.max(1, Math.floor(cy)-reach); j < Math.min(h-1, cy+reach); j++) {
+      for (let i = Math.max(1, Math.floor(cx)-reach); i < Math.min(w-1, cx+reach); i++) {
+        const dx = i - cx, dy = j - cy;
+        const weight = Math.exp(-(dx * dx + dy * dy) / (radius * radius));
+        u[j*w+i] += weight * (dragging ? travelX*w*5 : -dy*strength);
+        v[j*w+i] += weight * (dragging ? travelY*h*5 : dx*strength);
+      }
+    }
+  }
+
+  function sample(a: Float32Array, k: number, x: number, y: number) {
+    return (1-y) * (a[k] * (1-x) + a[k+1] * x)
+         + y * (a[k+w] * (1-x) + a[k+w+1] * x);
+  }
+
+  function step(dt: number, time: number) {
+    const decay = Math.exp(-dt * .85);
+    for (let j = 1; j < h-1; j++) {
+      for (let i = 1; i < w-1; i++) {
+        const k = j*w+i;
+        const x = Math.max(0, Math.min(w-1.001, i - dt*u[k]));
+        const y = Math.max(0, Math.min(h-1.001, j - dt*v[k]));
+        const from = Math.floor(y)*w + Math.floor(x);
+        const fx = x % 1, fy = y % 1;
+        // Perpendicular gradients of travelling waves drive slow convection.
+        const a = Math.sin((i*4 + j*6)/scale + time*.29);
+        const b = Math.sin((i*7 - j*3)/scale - time*.21);
+        const c = Math.sin((i*11 + j*2)/scale + time*.37);
+        const f = dt*scale*.0038;
+        nextU[k] = decay*sample(u, from, fx, fy) + f*(6*a - 3*b + c);
+        nextV[k] = decay*sample(v, from, fx, fy) - f*(4*a + 7*b + 5.5*c);
+      }
+    }
+
+    for (let k = w; k < w*(h-1); k++) {
+      divergence[k] = .5*(nextU[k+1]-nextU[k-1] + nextV[k+w]-nextV[k-w]);
+    }
+    // Warm-start Gauss-Seidel with the previous frame's pressure.
+    for (let pass = 0; pass < 8; pass++) {
+      for (let j = 1; j < h-1; j++) {
+        for (let k = j*w+1; k < (j+1)*w-1; k++) {
+          pressure[k] = .25*(pressure[k-1]+pressure[k+1]+pressure[k-w]+pressure[k+w]-divergence[k]);
+        }
+      }
+    }
+    for (let j = 1; j < h-1; j++) {
+      for (let k = j*w+1; k < (j+1)*w-1; k++) {
+        u[k] = nextU[k] - .5*(pressure[k+1]-pressure[k-1]);
+        v[k] = nextV[k] - .5*(pressure[k+w]-pressure[k-w]);
+        pixels[2*k] = u[k]/w;
+        pixels[2*k+1] = v[k]/h;
+      }
+    }
+  }
+  return { pixels, step, stir };
+}
