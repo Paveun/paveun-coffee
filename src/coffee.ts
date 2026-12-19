@@ -2,6 +2,7 @@ import dyeShader from "./dye.frag?raw";
 import { createLettering } from "./shadow";
 import { createFlow } from "./flow";
 import fragmentShader from "./coffee.frag?raw";
+import sceneShader from "./scene.glsl?raw";
 import * as THREE from "three";
 import { createWaves } from "./waves";
 
@@ -20,16 +21,12 @@ export function coffee(
   let flow: ReturnType<typeof createFlow>;
   let current = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   let next = current.clone();
-  const letters = createLettering(heading);
-  scene.add(letters.mesh);
   const tilt = THREE.MathUtils.degToRad(48);
   const distance = 480;
   const extent = new THREE.Vector2();
   let unitsPerPixel = 1;
   const uniforms = {
-    letterMap: { value: letters.texture },
-    letterSize: { value: letters.size },
-    letterCenter: { value: letters.mesh.position },
+    surfaceSize: { value: extent },
     cellSize: { value: 1 },
     // Keep the simulation boundaries outside the visible area.
     visible: { value: .90 },
@@ -44,6 +41,8 @@ export function coffee(
     aspect: { value: 1 },
     time: { value: 0 },
   };
+  const letters = createLettering(heading, uniforms, sceneShader);
+  scene.add(letters.mesh);
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: `
@@ -58,7 +57,7 @@ export function coffee(
         gl_Position = projectionMatrix * modelViewMatrix * vec4(surface, 1.);
       }
     `,
-    fragmentShader,
+    fragmentShader: sceneShader + fragmentShader,
   });
   const dyeMaterial = new THREE.ShaderMaterial({
     uniforms,
@@ -111,8 +110,8 @@ export function coffee(
     previous = now;
     // On high density displays, shed supersampling only after persistent
     // misses. Keep at least one sample per CSS pixel on ordinary screens.
-    if (remaining > 0 && pixelRatio > 1) {
-      slowFrames = dt > .025 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    if (pixelRatio > 1) {
+      slowFrames = dt > interval * 1.6 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
       if (slowFrames >= 12) {
         pixelRatio = Math.max(1, pixelRatio * .8);
         renderer.setPixelRatio(pixelRatio);

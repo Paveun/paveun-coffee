@@ -1,0 +1,172 @@
+// Shared by the coffee surface and the letters, so that what one shows in
+// reflections, refractions and shadows is exactly what the other renders.
+uniform sampler2D heightMap, letterField;
+uniform vec2 letterSize, surfaceSize;
+uniform vec3 letterCenter;
+uniform float letterDepth, letterRadius;
+uniform bool wavesActive;
+
+// Light comes from just left of the viewer and above.
+const vec3 toLight = vec3(-.48, -1.12, 1.);
+const vec3 lightColor = vec3(1., .78, .53);
+
+// Broad window light and a softer return on the opposite side.
+float softbox(vec3 ray, vec2 direction, vec2 spread) {
+  vec2 delta = (ray.xy - direction) / spread;
+  return exp(-dot(delta, delta)) * smoothstep(0., .6, ray.z);
+}
+
+float keyLight(vec3 ray) {
+  return softbox(ray, normalize(toLight).xy, vec2(.32, .24));
+}
+
+// Radiance arriving from a direction, excluding the letters themselves.
+vec3 environment(vec3 ray) {
+  float fill = softbox(ray, vec2(.38, .61), vec2(.075, .24));
+  float sky = smoothstep(.77, .97, ray.y);
+  vec3 room = vec3(.05, .035, .024) * smoothstep(-.1, .4, ray.z);
+  vec3 coffee = vec3(.016, .008, .004) * (1. - smoothstep(-.1, 0., ray.z));
+  return lightColor * (6. * keyLight(ray) + 1.25 * fill + .35 * sky) + room + coffee;
+}
+
+// Slope of the coffee from the simulated waves. Between stirs the surface
+// is still, so reflections are a clean mirror.
+vec2 surfaceSlope(vec2 xy) {
+  if (!wavesActive) return vec2(0.);
+  vec2 uv = .5 + xy / surfaceSize;
+  vec2 cell = 1. / vec2(textureSize(heightMap, 0));
+  return .5 * vec2(
+    textureLod(heightMap, uv + vec2(cell.x, 0.), 0.).r - textureLod(heightMap, uv - vec2(cell.x, 0.), 0.).r,
+    textureLod(heightMap, uv + vec2(0., cell.y), 0.).r - textureLod(heightMap, uv - vec2(0., cell.y), 0.).r);
+}
+
+// The wordmark outline as a distance field in world units on the xz plane.
+float outline(vec2 xz) {
+  vec2 uv = .5 + (xz - letterCenter.xz) / letterSize;
+  vec2 inside = clamp(uv, 0., 1.);
+  return textureLod(letterField, inside, 0.).r + length((uv - inside) * letterSize);
+}
+
+// The outline extruded back from the front face, with rounded edges.
+float letterDistance(vec3 p) {
+  float r = letterRadius;
+  vec2 w = vec2(outline(p.xz) + r,
+                abs(p.y - letterCenter.y - .5 * letterDepth) - .5 * letterDepth + r);
+  return min(max(w.x, w.y), 0.) + length(max(w, 0.)) - r;
+}
+
+vec3 letterNormal(vec3 p) {
+  // About one texel, which also smooths the bilinear facets.
+  float e = letterSize.x / float(textureSize(letterField, 0).x);
+  const vec2 k = vec2(1., -1.);
+  return normalize(k.xyy * letterDistance(p + k.xyy * e) + k.yyx * letterDistance(p + k.yyx * e) +
+                   k.yxy * letterDistance(p + k.yxy * e) + k.xxx * letterDistance(p + k.xxx * e));
+}
+
+// Entry and exit distances of a ray through the letters' bounding box.
+vec2 letterBounds(vec3 ro, vec3 rd) {
+  vec3 lo = vec3(letterCenter.x - .5 * letterSize.x, letterCenter.y, letterCenter.z - .5 * letterSize.y);
+  vec3 hi = vec3(letterCenter.x + .5 * letterSize.x, letterCenter.y + letterDepth, letterCenter.z + .5 * letterSize.y);
+  vec3 inv = 1. / (rd + vec3(equal(rd, vec3(0.))) * 1e-6);
+  vec3 a = (lo - ro) * inv, b = (hi - ro) * inv;
+  vec3 near = min(a, b), far = max(a, b);
+  return vec2(max(max(near.x, near.y), near.z), min(min(far.x, far.y), far.z));
+}
+
+// Distance along the ray to the letters within reach, or -1 for a miss.
+float traceLetters(vec3 ro, vec3 rd, float reach) {
+  vec2 range = letterBounds(ro, rd);
+  range.y = min(range.y, reach);
+  if (range.y <= max(range.x, 0.)) return -1.;
+  float t = max(range.x, 0.);
+  for (int i = 0; i < 48; i++) {
+    float d = letterDistance(ro + rd * t);
+    if (d < .004 + .002 * t) return t;
+    t += d;
+    if (t > range.y) break;
+  }
+  return -1.;
+}
+
+// Soft shadow from an area light: the closest approach to the letters along
+// the ray, relative to its length, sets how much of the window remains.
+float letterShadow(vec3 ro, vec3 rd, float sharpness) {
+  vec2 range = letterBounds(ro, rd);
+  if (range.y <= max(range.x, 0.)) return 1.;
+  float t = max(range.x, .01);
+  float lit = 1.;
+  for (int i = 0; i < 32; i++) {
+    float d = letterDistance(ro + rd * t);
+    lit = min(lit, sharpness * d / t);
+    t += clamp(d, .04, .8);
+    if (lit < -1. || t > range.y) break;
+  }
+  lit = max(lit, -1.);
+  return .25 * (1. + lit) * (1. + lit) * (2. - lit);
+}
+
+float letterOcclusion(vec3 p, vec3 n) {
+  float occlusion = 0., weight = 1.;
+  for (int i = 1; i <= 4; i++) {
+    float h = .3 * letterDepth * float(i);
+    occlusion += (h - letterDistance(p + n * h)) * weight;
+    weight *= .7;
+  }
+  return clamp(1. - .75 * occlusion / letterDepth, 0., 1.);
+}
+
+// The key light mirrored by the coffee lands on the lower front faces.
+// Curvature of the surface where it bounced focuses it into moving caustics.
+vec3 causticLight(vec3 p, vec3 n) {
+  if (p.z <= 0.) return vec3(0.);
+  vec3 L = normalize(toLight);
+  vec3 arrival = vec3(L.xy, -L.z);
+  float facing = max(0., dot(n, arrival));
+  if (facing <= 0.) return vec3(0.);
+  float travel = p.z / L.z;
+  vec2 q = p.xy + travel * L.xy;
+  float e = .6;
+  float divergence = (surfaceSlope(q + vec2(e, 0.)).x - surfaceSlope(q - vec2(e, 0.)).x +
+                      surfaceSlope(q + vec2(0., e)).y - surfaceSlope(q - vec2(0., e)).y) / (2. * e);
+  float focus = clamp(1. / max(.2, 1. + 5. * travel * divergence), 0., 3.5);
+  float fade = exp(-p.z / letterSize.y * 7.);
+  return lightColor * .42 * facing * focus * fade;
+}
+
+// Glazed ivory. Detailed shading adds self-shadowing, occlusion and caustics
+// for the letters themselves; reflections and refractions skip them.
+vec3 letterShade(vec3 p, vec3 rd, bool detailed) {
+  vec3 n = letterNormal(p);
+  vec3 L = normalize(toLight);
+  float above = p.z / letterSize.y;
+  float shadow = 1., occlusion = 1.;
+  if (detailed) {
+    shadow = letterShadow(p + n * .03, L, 9.);
+    occlusion = letterOcclusion(p, n);
+  }
+  // The coffee wets the base, darkening it and making it glossier.
+  float wet = 1. - smoothstep(.0, .03, above);
+  vec3 albedo = vec3(.88, .83, .76) * (1. - .5 * wet);
+  // Light from the coffee below fades with height and faces downward.
+  float near = exp(-max(above, 0.) * 9.);
+  vec3 irradiance = vec3(1., .86, .7) * .92 * max(0., dot(n, L)) * shadow
+    + vec3(.6, .58, .56) * (.34 + .3 * max(n.z, 0.) + .06 * n.x) * occlusion
+    + vec3(.34, .18, .09) * near * (.65 - .35 * n.z) * occlusion;
+  if (detailed) irradiance += causticLight(p, n) * occlusion;
+  // Clear glaze over the body.
+  float cosine = max(0., dot(n, -rd));
+  float base = mix(.05, .12, wet);
+  float glaze = base + (1. - base) * pow(1. - cosine, 5.);
+  vec3 r = reflect(rd, n);
+  vec3 specular = environment(r) * glaze * mix(1., shadow, .85) * mix(.4, 1., occlusion);
+  return albedo * irradiance * (1. - glaze) + specular;
+}
+
+// Soft shoulder for highlights, display gamma, and dither against banding.
+vec3 display(vec3 radiance) {
+  vec3 over = max(radiance - .7, 0.);
+  radiance = min(radiance, .7) + .3 * (1. - exp(-over / .3));
+  vec3 color = sqrt(max(radiance, 0.));
+  float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  return color + (noise - .5) / 255.;
+}

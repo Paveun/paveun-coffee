@@ -37,7 +37,9 @@ h1 {
   letter-spacing: .1em;
   padding-left: .1em;
   text-transform: uppercase;
-  text-shadow: 0 .012em .012em #96785b;
+  /* Stack the extruded top edge above the face, like the rendered slab. */
+  text-shadow: 0 -.008em 0 #f7ecdb, 0 -.016em 0 #f2e5d1, 0 -.024em 0 #ead9c1,
+    0 .012em .012em #96785b;
 }
 
 button {
@@ -87,9 +89,9 @@ button.stirred::before, .hidden {
    layout box unchanged because the scene measures it for the letter mask. */
 h1 span {
   display: block;
-  color: #ffefda;
+  color: #efe2cc;
   transform: perspective(266.67vmax) translateY(-.05em) translateZ(.56em)
-    rotateX(-42deg) scaleY(1.346);
+    rotateX(-42deg);
 }
 
 canvas {
