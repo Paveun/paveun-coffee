@@ -17,7 +17,9 @@ main {
   inset: 0;
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse, #190703, #55230d);
+  background:
+    radial-gradient(ellipse at 74% 12%, #94583080, transparent 64%),
+    radial-gradient(ellipse at 30% 75%, #160804, #42200f);
   user-select: none;
 }
 
@@ -79,13 +81,51 @@ button.stirred::before, .hidden {
   button span::after { content: "Tap to stir"; font-size: 13px; }
 }
 
-canvas:not(.ready) {
+/* Project the placeholder like the 48-degree camera. Keep the heading's
+   layout box unchanged because the scene measures it for the letter mask. */
+h1 span {
+  display: block;
+  color: #ffefda;
+  transform: perspective(266.67vmax) translateY(-.05em) translateZ(.56em)
+    rotateX(-42deg) scaleY(1.346);
+}
+
+canvas {
+  opacity: 0;
   visibility: hidden;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  button::before, button span { transition: none; }
+canvas.ready {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .55s ease-out;
 }
 
-/* Keep the heading accessible while WebGL renders the visible lettering. */
-h1.rendered { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  h1.loading::after {
+    content: "";
+    position: absolute;
+    top: 85%;
+    left: 50%;
+    width: 5.5em;
+    height: .9em;
+    border-radius: 50%;
+    border: 1px solid #e4af79;
+    box-shadow: 0 2px 8px #e4af7966, inset 0 3px 9px #130702;
+    opacity: 0;
+    animation: ripple 1.8s .45s ease-out infinite;
+  }
+
+  @keyframes ripple {
+    from { transform: translate(-50%, -50%) scale(.1); }
+    20% { opacity: .28; }
+    to { transform: translate(-50%, -50%) scale(1.2); opacity: 0; }
+  }
+
+  button { animation: reveal .35s .25s backwards; }
+  @keyframes reveal { from { opacity: 0; } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  canvas.ready, button::before, button span { transition: none; }
+}

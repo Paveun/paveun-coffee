@@ -6,20 +6,26 @@
   let canvas: HTMLCanvasElement;
   let surface: ReturnType<typeof coffee>;
   let hinted = $state(false);
+  let loading = $state(false);
   let interactive = $state(false);
 
   onMount(() => {
     const context = canvas.getContext("webgl2", { alpha: true });
     if (!context) return;
 
+    loading = true;
     let disposed = false;
     import("./coffee").then(({ coffee }) => {
       if (disposed) return;
       surface = coffee(canvas, heading, context, (ready) => {
         interactive = ready;
+        loading = false;
         if (!ready) pointers.clear();
       });
-    }).catch((error) => console.error("Coffee scene unavailable", error));
+    }).catch((error) => {
+      loading = false;
+      console.error("Coffee scene unavailable", error);
+    });
 
     return () => {
       disposed = true;
@@ -47,8 +53,8 @@
 </script>
 
 <main>
+  <h1 bind:this={heading} class:loading><span>Paveun</span></h1>
   <canvas bind:this={canvas} class:ready={interactive} aria-hidden="true"></canvas>
-  <h1 bind:this={heading} class:rendered={interactive}>Paveun</h1>
   {#if interactive}
     <button
       class:stirred={hinted}
