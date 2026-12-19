@@ -13,6 +13,23 @@ float softbox(vec3 ray, vec2 direction, vec2 spread) {
   return exp(-dot(delta, delta)) * smoothstep(0., .6, ray.z);
 }
 
+// Integrate the window over the letter mask. A small mip footprint blends
+// neighboring samples as the penumbra widens away from the contact edge.
+float windowShadow(vec2 uv, float distanceToText) {
+  vec2 texels = vec2(textureSize(letterMap, 0));
+  vec2 radius = distanceToText * vec2(.19, .15) / letterSize;
+  float lod = log2(max(1., .52 * radius.x * texels.x));
+  float shade = 0.;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 offset = vec2(x, y) * radius * .62;
+      float weight = (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.);
+      shade += weight * textureLod(letterMap, uv + offset, lod).a;
+    }
+  }
+  return shade / 16.;
+}
+
 void main() {
   vec2 cell = 1. / vec2(textureSize(heightMap, 0));
   float height = 0.;
@@ -48,7 +65,7 @@ void main() {
   vec3 reflected = reflect(incident, normal);
   // Light comes from just left of the viewer. Use this same direction for
   // direct shading, reflected highlights, light focusing and cast shadows.
-  vec3 toLight = vec3(-.38, -.94, 1.);
+  vec3 toLight = vec3(-.48, -1.12, 1.);
   float key = softbox(reflected, normalize(toLight).xy, vec2(.32,.24));
   float fill = softbox(reflected, vec2(.38,.61), vec2(.075,.24));
   float sky = smoothstep(.77,.97,reflected.y);
@@ -79,14 +96,23 @@ void main() {
     float reflection = textureLod(letterMap, mirrorUV, 1.6).a * step(0., travel);
     float fade = exp(-max(0., travel) * 4. / letterSize.y);
 
-    // Trace from the displaced coffee toward the light, intersecting the
-    // lettering only on the far side. Soften the shadow with distance.
+    // The letters block the key light but leave the soft fill and sky.
     float distanceToText = -local.y / toLight.y;
-    vec2 shadowUV = .5 + (local.xz + distanceToText * toLight.xz) / letterSize;
-    float blur = float(textureSize(letterMap, 0).y) * .035;
-    float lod = log2(max(1., blur * (.6 + 3. * max(0.,distanceToText) / letterSize.y)));
-    float shade = textureLod(letterMap, shadowUV, lod).a * step(0., distanceToText);
-    radiance *= 1. - .82 * shade;
+    if (distanceToText > 0. && distanceToText < .55 * letterSize.y) {
+      vec2 shadowUV = .5 + (local.xz + distanceToText * toLight.xz) / letterSize;
+      float shade = windowShadow(shadowUV, distanceToText);
+      radiance -= shade * (.86 * body * (1. - fresnel) +
+        vec3(1.,.78,.53) * 6. * key * fresnel);
+    }
+
+    // Nearby strokes also occlude ambient light on both sides of the base.
+    float gap = abs(local.y) / letterSize.y;
+    if (gap < .12) {
+      vec2 baseUV = .5 + local.xz / letterSize;
+      float spread = (.012 + gap) * float(textureSize(letterMap, 0).y);
+      float occlusion = textureLod(letterMap, baseUV, log2(max(1., spread))).a;
+      radiance *= 1. - .72 * occlusion * exp(-gap * 44.);
+    }
     radiance += vec3(1.,.77,.5) * reflection * fade * (.09 + fresnel);
 
     // A short, attenuated view through the coffee reveals the wet letter bases.

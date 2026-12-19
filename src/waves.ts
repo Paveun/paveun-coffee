@@ -18,6 +18,24 @@ export function createWaves(width: number, height: number) {
   const integrated = new Float32Array(size);
   const surface = new Uint16Array(size * 2);
 
+  // Block flux across each stroke, including diagonal paths at its edges.
+  // Correct both ends equally so reflections don't add energy to the surface.
+  const barriers: { a: number; b: number; weight: number }[] = [];
+  function setWaterline(y: number, strokes: Uint8Array) {
+    barriers.length = 0;
+    const row = Math.round(y * height) - 1;
+    if (row < 1 || row >= height - 2) return;
+    for (let x = 1; x < width - 1; x++) {
+      const a = row * width + x;
+      for (let dx = -1; dx <= 1; dx++) {
+        if (x + dx < 1 || x + dx >= width - 1) continue;
+        if (!strokes[x] && !strokes[x + dx]) continue;
+        const weight = (dx === 0 ? 4 : 1) / 6;
+        barriers.push({ a, b: a + width + dx, weight });
+      }
+    }
+  }
+
   function disturb(x: number, y: number, strength: number) {
     const cx = x * (width - 1);
     const cy = y * (height - 1);
@@ -38,17 +56,28 @@ export function createWaves(width: number, height: number) {
     return (4 * axial + diagonal - 20 * a[i]) / 6;
   }
 
+  function applyLaplacian(input: Float32Array, output: Float32Array) {
+    for (let row = 1; row < height - 1; row++) {
+      for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
+        output[i] = laplace(input, i);
+      }
+    }
+    for (const { a, b, weight } of barriers) {
+      const blocked = weight * (input[b] - input[a]);
+      output[a] -= blocked;
+      output[b] += blocked;
+    }
+  }
+
+  const tension = new Float32Array(size);
   // Fixed 135 Hz step. Surface tension acts on curvature, so short
   // capillary waves travel faster than the broad gravity wave.
   function step() {
+    applyLaplacian(potential, curvature);
+    applyLaplacian(curvature, tension);
     for (let row = 1; row < height - 1; row++) {
       for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
-        curvature[i] = laplace(potential, i);
-      }
-    }
-    for (let row = 1; row < height - 1; row++) {
-      for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
-        const acceleration = .16 * curvature[i] - .045 * laplace(curvature, i);
+        const acceleration = .16 * curvature[i] - .045 * tension[i];
         rate[i] = (rate[i] + acceleration) * damping[i];
         integrated[i] += potential[i];
         potential[i] += rate[i];
@@ -64,5 +93,5 @@ export function createWaves(width: number, height: number) {
     }
   }
 
-  return { surface, disturb, step, updateSurface };
+  return { setWaterline, surface, disturb, step, updateSurface };
 }

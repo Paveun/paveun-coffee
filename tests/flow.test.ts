@@ -17,6 +17,7 @@ test("drag momentum follows the pointer", () => {
 
 test("rapid taps move the surface and transport color, then settle", () => {
   const waves = createWaves(96, 64);
+  waves.setWaterline(.5, new Uint8Array(96).fill(1, 46, 50));
   const peak = (channel: number) => {
     let value = 0;
     for (let i = channel; i < waves.surface.length; i += 2) {
@@ -34,4 +35,43 @@ test("rapid taps move the surface and transport color, then settle", () => {
   for (let i = 0; i < 6 * 135; i++) waves.step();
   waves.updateSurface();
   expect(peak(0)).toBeLessThan(.001);
+});
+
+test("submerged strokes reflect waves and gaps let them through", () => {
+  function probe(stroke: boolean) {
+    const waves = createWaves(96, 64);
+    const strokes = new Uint8Array(96);
+    if (stroke) strokes.fill(1, 38, 58);
+    waves.setWaterline(.5, strokes);
+    waves.disturb(.5, .35, 2.5);
+    let behind = 0, front = 0;
+    for (let i = 0; i < 42; i++) {
+      waves.step();
+      waves.updateSurface();
+      const height = (y: number) => DataUtils.fromHalfFloat(waves.surface[2 * (96 * y + 48)]);
+      behind += height(35) ** 2;
+      if (i >= 23) front += height(28) ** 2;
+    }
+    return { behind, front };
+  }
+  const gap = probe(false);
+  const stroke = probe(true);
+  expect(stroke.behind).toBeLessThan(gap.behind);
+  expect(stroke.front).toBeGreaterThan(gap.front);
+});
+
+test("a solid waterline blocks transmission from either side", () => {
+  for (const y of [.25, .75]) {
+    const waves = createWaves(96, 64);
+    waves.setWaterline(.5, new Uint8Array(96).fill(1));
+    waves.disturb(.5, y, 2.5);
+    for (let i = 0; i < 60; i++) waves.step();
+    waves.updateSurface();
+    const start = y < .5 ? 32 * 96 : 0;
+    let peak = 0;
+    for (let i = start; i < start + 32 * 96; i++) {
+      peak = Math.max(peak, Math.abs(DataUtils.fromHalfFloat(waves.surface[2 * i])));
+    }
+    expect(peak).toBeLessThan(.00001);
+  }
 });

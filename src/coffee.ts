@@ -179,7 +179,9 @@ export function coffee(
   }
 
   function updateLetters() {
-    letters.update(unitsPerPixel, tilt);
+    if (!waves) return;
+    const strokes = letters.update(unitsPerPixel, tilt, extent, uniforms.heightMap.value.image.width);
+    waves.setWaterline(.5 + letters.mesh.position.y / extent.y, strokes);
     wake();
   }
 
@@ -198,7 +200,6 @@ export function coffee(
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(viewHeight / (2 * distance)));
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    letters.update(unitsPerPixel, tilt);
 
     // Enclose the far corners of the tilted frustum, leaving space for waves.
     const overscan = 1.04 / (1 - viewHeight * Math.tan(tilt) / (2 * distance));
@@ -233,7 +234,7 @@ export function coffee(
     map.needsUpdate = true;
     uniforms.heightMap.value.dispose();
     uniforms.heightMap.value = map;
-    wake();
+    updateLetters();
   }
 
   function project(x: number, y: number) {
