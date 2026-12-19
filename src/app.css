@@ -38,7 +38,7 @@ h1 {
   padding-left: .1em;
   text-transform: uppercase;
   /* Stack the extruded top edge above the face, like the rendered slab. */
-  text-shadow: 0 -.008em 0 #f7ecdb, 0 -.016em 0 #f2e5d1, 0 -.024em 0 #ead9c1,
+  text-shadow: 0 -.012em 0 #f7ecdb, 0 -.024em 0 #f2e5d1, 0 -.035em 0 #ead9c1,
     0 .012em .012em #96785b;
 }
 

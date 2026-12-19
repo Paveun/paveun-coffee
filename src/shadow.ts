@@ -131,12 +131,14 @@ export function createLettering(
     // True proportions: the camera's view from above foreshortens the
     // standing letters exactly as it would real ones.
     size.set(w * unitsPerPixel, h * unitsPerPixel);
-    // Sink the baseline only slightly, so round letters keep their curve
-    // above the coffee and show it in the reflection.
-    const z = .47 * cap * unitsPerPixel;
-    const depth = .11 * cap * unitsPerPixel;
+    // Sink the baseline into the coffee, but not so far that round letters
+    // lose their curve above it and in the reflection.
+    const z = .42 * cap * unitsPerPixel;
+    // A deep slab with crisp edges: just enough rounding to catch a line
+    // of light along each edge.
+    const depth = .16 * cap * unitsPerPixel;
     uniforms.letterDepth.value = depth;
-    uniforms.letterRadius.value = .3 * depth;
+    uniforms.letterRadius.value = .06 * depth;
     mesh.scale.set(size.x, size.y, depth);
     mesh.position.set(0, -z * Math.tan(tilt), z);
     center.copy(mesh.position);

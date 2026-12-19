@@ -58,11 +58,14 @@ float letterDistance(vec3 p) {
 }
 
 vec3 letterNormal(vec3 p) {
-  // About one texel, which also smooths the bilinear facets.
-  float e = letterSize.x / float(textureSize(letterField, 0).x);
-  const vec2 k = vec2(1., -1.);
-  return normalize(k.xyy * letterDistance(p + k.xyy * e) + k.yyx * letterDistance(p + k.yyx * e) +
-                   k.yxy * letterDistance(p + k.yxy * e) + k.xxx * letterDistance(p + k.xxx * e));
+  // Across the walls, measure over a few texels so the texel steps of the
+  // outline don't show as ribbing. The silhouette itself is unaffected.
+  float e = 2.5 * letterSize.x / float(textureSize(letterField, 0).x);
+  float f = .25 * e;
+  return normalize(vec3(
+    letterDistance(p + vec3(e, 0., 0.)) - letterDistance(p - vec3(e, 0., 0.)),
+    (letterDistance(p + vec3(0., f, 0.)) - letterDistance(p - vec3(0., f, 0.))) * e / f,
+    letterDistance(p + vec3(0., 0., e)) - letterDistance(p - vec3(0., 0., e))));
 }
 
 // Entry and exit distances of a ray through the letters' bounding box.

@@ -66,10 +66,9 @@ export function signedDistance(rgba: Uint8ClampedArray, w: number, h: number, sx
   // Smooth the staircase that partially covered pixels leave along diagonal
   // edges. Normals come from this field, so steps would show as stripes.
   // Blurring a distance field keeps it a close approximation away from corners.
-  for (let pass = 0; pass < 2; pass++) {
-    blur(field, w, h, 1, w);
-    blur(field, h, w, w, 1);
-  }
+  // One pass keeps the corners crisp.
+  blur(field, w, h, 1, w);
+  blur(field, h, w, w, 1);
   return field;
 }
 
