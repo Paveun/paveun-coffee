@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { coffee } from "./coffee";
+  import type { coffee } from "./coffee";
 
   let heading: HTMLHeadingElement;
   let canvas: HTMLCanvasElement;
@@ -9,9 +9,22 @@
   let interactive = $state(false);
 
   onMount(() => {
-    surface = coffee(canvas, heading);
-    interactive = !!surface;
-    return () => surface?.dispose();
+    const context = canvas.getContext("webgl2", { alpha: true });
+    if (!context) return;
+
+    let disposed = false;
+    import("./coffee").then(({ coffee }) => {
+      if (disposed) return;
+      surface = coffee(canvas, heading, context, (ready) => {
+        interactive = ready;
+        if (!ready) pointers.clear();
+      });
+    }).catch((error) => console.error("Coffee scene unavailable", error));
+
+    return () => {
+      disposed = true;
+      surface?.dispose();
+    };
   });
 
   const pointers = new Map<number, { x: number; y: number }>();
@@ -34,10 +47,11 @@
 </script>
 
 <main>
-  <canvas bind:this={canvas} aria-hidden="true"></canvas>
+  <canvas bind:this={canvas} class:ready={interactive} aria-hidden="true"></canvas>
   <h1 bind:this={heading} class:rendered={interactive}>Paveun</h1>
   {#if interactive}
     <button
+      class:stirred={hinted}
       aria-label="Stir the coffee"
       onpointerdown={stir}
       onpointermove={stir}

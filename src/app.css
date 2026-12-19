@@ -1,3 +1,11 @@
+@font-face {
+  font-family: Outfit;
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("@fontsource/outfit/files/outfit-latin-300-normal.woff2") format("woff2");
+}
+
 body {
   margin: 0;
   background: #210a04;
@@ -20,11 +28,10 @@ canvas, button {
   height: 100%;
 }
 
-
 h1 {
   position: relative;
   margin: 0;
-  font: 300 8vw/1 "Outfit", system-ui, sans-serif;
+  font: 300 clamp(8vw, 13vh, 15vw)/1 "Outfit", system-ui, sans-serif;
   letter-spacing: .1em;
   padding-left: .1em;
   text-transform: uppercase;
@@ -45,16 +52,25 @@ button {
   text-shadow: 0 1px 5px #170701;
 }
 
+button::before {
+  content: "";
+  position: absolute;
+  inset: 82% 0 0;
+  background: linear-gradient(transparent, #16080275);
+}
+
+button span { position: relative; }
+
 button:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -6px;
 }
 
-button span {
+button::before, button span {
   transition: opacity .5s;
 }
 
-.hidden {
+button.stirred::before, .hidden {
   opacity: 0;
 }
 
@@ -63,8 +79,12 @@ button span {
   button span::after { content: "Tap to stir"; font-size: 13px; }
 }
 
-@media (orientation: portrait) {
-  h1 { font-size: 15vw; }
+canvas:not(.ready) {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button::before, button span { transition: none; }
 }
 
 /* Keep the heading accessible while WebGL renders the visible lettering. */

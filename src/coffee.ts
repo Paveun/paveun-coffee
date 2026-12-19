@@ -5,9 +5,12 @@ import fragmentShader from "./coffee.frag?raw";
 import * as THREE from "three";
 import { createWaves } from "./waves";
 
-export function coffee(canvas: HTMLCanvasElement, heading: HTMLElement) {
-  const context = canvas.getContext("webgl2", { alpha: true });
-  if (!context) return;
+export function coffee(
+  canvas: HTMLCanvasElement,
+  heading: HTMLElement,
+  context: WebGL2RenderingContext,
+  setReady: (ready: boolean) => void,
+) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true });
   const scene = new THREE.Scene();
@@ -79,6 +82,7 @@ export function coffee(canvas: HTMLCanvasElement, heading: HTMLElement) {
 
   let waves: ReturnType<typeof createWaves>;
   let frame = 0;
+  let ready = false;
   let previous = 0;
   let elapsed = 0;
   let remaining = 0;
@@ -89,7 +93,7 @@ export function coffee(canvas: HTMLCanvasElement, heading: HTMLElement) {
   let flowDirty = false;
 
   function wake() {
-    if (!frame && !document.hidden) {
+    if (!frame && !document.hidden && !context.isContextLost()) {
       previous = performance.now();
       frame = requestAnimationFrame(draw);
     }
@@ -152,7 +156,19 @@ export function coffee(canvas: HTMLCanvasElement, heading: HTMLElement) {
     // When the height field is flat, two triangles give the same projection.
     plane.geometry = remaining > 0 ? rippling : resting;
     renderer.render(scene, camera);
+    if (!ready && !context.isContextLost()) {
+      ready = true;
+      setReady(true);
+    }
     if (!motion.matches || remaining > 0) frame = requestAnimationFrame(draw);
+  }
+
+  function contextLost(event: Event) {
+    event.preventDefault();
+    cancelAnimationFrame(frame);
+    frame = 0;
+    ready = false;
+    setReady(false);
   }
 
   function visibilityChanged() {
@@ -169,7 +185,7 @@ export function coffee(canvas: HTMLCanvasElement, heading: HTMLElement) {
 
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
-    if (!w || !h) return;
+    if (!w || !h || context.isContextLost()) return;
     pixelRatio = Math.min(devicePixelRatio, 2, Math.sqrt(1_500_000 / (w*h)));
     slowFrames = 0;
     renderer.setPixelRatio(pixelRatio);
@@ -200,13 +216,15 @@ export function coffee(canvas: HTMLCanvasElement, heading: HTMLElement) {
     const fh = Math.max(4, Math.round(rows/2));
     flow = createFlow(fw, fh);
     const velocity = new THREE.DataTexture(flow.pixels, fw, fh, THREE.RGFormat, THREE.FloatType);
-    if (context?.getExtension("OES_texture_float_linear")) {
+    if (context.getExtension("OES_texture_float_linear")) {
       velocity.magFilter = velocity.minFilter = THREE.LinearFilter;
     }
     uniforms.velocity.value.dispose();
     uniforms.velocity.value = velocity;
     current.setSize(Math.ceil(cols*1.5), Math.ceil(rows*1.5));
     next.setSize(current.width, current.height);
+    elapsed = remaining = flowElapsed = 0;
+    flowDirty = false;
     uniforms.reset.value = true;
     waves = createWaves(cols, rows);
     waves.updateSurface();
@@ -249,6 +267,10 @@ export function coffee(canvas: HTMLCanvasElement, heading: HTMLElement) {
     wake();
   }
 
+  // Three.js restores the renderer first. Rebuild and reseed the lost
+  // simulation textures before swapping the HTML heading back to WebGL.
+  canvas.addEventListener("webglcontextlost", contextLost);
+  canvas.addEventListener("webglcontextrestored", resize);
   resize();
   document.fonts.addEventListener("loadingdone", updateLetters);
   window.addEventListener("resize", resize);
@@ -258,6 +280,8 @@ export function coffee(canvas: HTMLCanvasElement, heading: HTMLElement) {
     stir,
     dispose() {
       document.fonts.removeEventListener("loadingdone", updateLetters);
+      canvas.removeEventListener("webglcontextlost", contextLost);
+      canvas.removeEventListener("webglcontextrestored", resize);
       letters.dispose();
       window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", visibilityChanged);
