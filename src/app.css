@@ -43,6 +43,8 @@ h1 {
 button {
   border: none;
   background: transparent;
+  /* The button covers the viewport. Ripples provide the tap feedback. */
+  -webkit-tap-highlight-color: transparent;
   cursor: pointer;
   touch-action: pinch-zoom;
   color: inherit;
