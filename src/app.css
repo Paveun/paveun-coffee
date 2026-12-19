@@ -1,9 +1,9 @@
 @font-face {
   font-family: Outfit;
   font-style: normal;
-  font-weight: 300;
+  font-weight: 700;
   font-display: swap;
-  src: url("@fontsource/outfit/files/outfit-latin-300-normal.woff2") format("woff2");
+  src: url("@fontsource/outfit/files/outfit-latin-700-normal.woff2") format("woff2");
 }
 
 body {
@@ -33,7 +33,7 @@ canvas, button {
 h1 {
   position: relative;
   margin: 0;
-  font: 300 clamp(8vw, 13vh, 15vw)/1 "Outfit", system-ui, sans-serif;
+  font: 700 clamp(8vw, 13vh, 15vw)/1 "Outfit", system-ui, sans-serif;
   letter-spacing: .1em;
   padding-left: .1em;
   text-transform: uppercase;
