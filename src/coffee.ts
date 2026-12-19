@@ -3,6 +3,8 @@ import { createLettering } from "./shadow";
 import { createFlow } from "./flow";
 import fragmentShader from "./coffee.frag?raw";
 import sceneShader from "./scene.glsl?raw";
+import toneShader from "./tone.glsl?raw";
+import { createPost } from "./post";
 import * as THREE from "three";
 import { createWaves } from "./waves";
 
@@ -14,7 +16,27 @@ export function coffee(
 ) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true });
+  // Every pass covers the whole frame or adds to it deliberately.
+  renderer.autoClear = false;
+  // Bloom needs a linear frame with highlights above white, which needs
+  // floating point render targets. Without them, passes tone map directly.
+  const hdr = !!(context.getExtension("EXT_color_buffer_float") ||
+    context.getExtension("EXT_color_buffer_half_float"));
+  const post = hdr ? createPost() : null;
+  const defines: Record<string, string> = hdr ? { LINEAR_OUTPUT: "" } : {};
+  // The smooth coffee renders at an adaptive resolution and is scaled up.
+  // Around the letters, a second pass sharpens their reflection and shadow,
+  // and the letters and their silhouettes always render at full resolution.
   const scene = new THREE.Scene();
+  const blitScene = new THREE.Scene();
+  const letterScene = new THREE.Scene();
+  const surface = new THREE.WebGLRenderTarget(1, 1, {
+    depthBuffer: false,
+    type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType,
+  });
+  // Screen rectangle around the letters, their reflection and their shadow,
+  // in device pixels from the bottom left.
+  const band = new THREE.Vector4();
   const camera = new THREE.PerspectiveCamera(30, 1, 1, 1000);
   const dyeScene = new THREE.Scene();
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -41,10 +63,34 @@ export function coffee(
     aspect: { value: 1 },
     time: { value: 0 },
   };
-  const letters = createLettering(heading, uniforms, sceneShader);
-  scene.add(letters.mesh);
+  const letters = createLettering(heading, uniforms, toneShader + sceneShader, defines);
+  const blit = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { image: { value: surface.texture } },
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 coord;
+      void main() {
+        coord = uv;
+        gl_Position = vec4(position.xy, 0., 1.);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D image;
+      varying vec2 coord;
+      void main() {
+        gl_FragColor = texture2D(image, coord);
+      }
+    `,
+  }));
+  blit.frustumCulled = false;
+  blitScene.add(blit);
+  letterScene.add(letters.mesh);
   const material = new THREE.ShaderMaterial({
     uniforms,
+    defines,
+    depthTest: false,
+    depthWrite: false,
     vertexShader: `
       uniform sampler2D heightMap;
       uniform float cellSize;
@@ -57,7 +103,7 @@ export function coffee(
         gl_Position = projectionMatrix * modelViewMatrix * vec4(surface, 1.);
       }
     `,
-    fragmentShader: sceneShader + fragmentShader,
+    fragmentShader: toneShader + sceneShader + fragmentShader,
   });
   const dyeMaterial = new THREE.ShaderMaterial({
     uniforms,
@@ -87,6 +133,12 @@ export function coffee(
   let remaining = 0;
   let slowFrames = 0;
   let pixelRatio = 1;
+  let surfaceRatio = 1;
+  // The page's layout size, and the part of it on screen. Pinch zoom shows
+  // a smaller part, which the canvas follows and renders at the zoomed
+  // density, so the letters stay as sharp as vector text at any zoom.
+  const layout = new THREE.Vector2(1, 1);
+  const view = { left: 0, top: 0, width: 1, height: 1 };
   let flowElapsed = 0;
   let nextSource = 0;
   let flowDirty = false;
@@ -108,13 +160,13 @@ export function coffee(
       return;
     }
     previous = now;
-    // On high density displays, shed supersampling only after persistent
-    // misses. Keep at least one sample per CSS pixel on ordinary screens.
-    if (pixelRatio > 1) {
+    // On high density displays, shed supersampling of the coffee only after
+    // persistent misses. Keep one sample per CSS pixel on ordinary screens.
+    if (surfaceRatio > 1) {
       slowFrames = dt > interval * 1.6 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
       if (slowFrames >= 12) {
-        pixelRatio = Math.max(1, pixelRatio * .8);
-        renderer.setPixelRatio(pixelRatio);
+        surfaceRatio = Math.max(1, surfaceRatio * .8);
+        sizeSurface();
         slowFrames = 0;
       }
     }
@@ -154,7 +206,27 @@ export function coffee(
     }
     // When the height field is flat, two triangles give the same projection.
     plane.geometry = remaining > 0 ? rippling : resting;
+    renderer.setRenderTarget(surface);
     renderer.render(scene, camera);
+    const target = post ? post.frame : null;
+    renderer.setRenderTarget(target);
+    renderer.render(blitScene, camera);
+    if (surfaceRatio < pixelRatio && band.z > 0 && band.w > 0) {
+      if (target) {
+        target.scissor.copy(band);
+        target.scissorTest = true;
+      } else {
+        renderer.setScissor(band.clone().divideScalar(pixelRatio));
+        renderer.setScissorTest(true);
+      }
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      if (target) target.scissorTest = false;
+      renderer.setScissorTest(false);
+      renderer.setRenderTarget(target);
+    }
+    renderer.render(letterScene, camera);
+    post?.render(renderer);
     if (!ready && !context.isContextLost()) {
       ready = true;
       setReady(true);
@@ -181,24 +253,85 @@ export function coffee(
     if (!waves) return;
     const strokes = letters.update(unitsPerPixel, tilt, extent, uniforms.heightMap.value.image.width);
     waves.setWaterline(.5 + letters.mesh.position.y / extent.y, strokes);
+    measureBand();
+    wake();
+  }
+
+  // Project a box enclosing the letters, their mirror image and the reach of
+  // their shadow behind and to the right of them.
+  function measureBand() {
+    const { width: w, height: h } = view;
+    const { position: center, scale } = letters.mesh;
+    const top = center.z + scale.y / 2;
+    const reach = 1.2 * top;
+    const min = new THREE.Vector2(Infinity, Infinity), max = min.clone().negate();
+    for (const x of [center.x - scale.x / 2 - .5 * top, center.x + scale.x / 2 + reach])
+      for (const y of [center.y - top, center.y + scale.z + reach])
+        for (const z of [-top, top]) {
+          const p = new THREE.Vector3(x, y, z).project(camera);
+          min.min(new THREE.Vector2(p.x, p.y));
+          max.max(new THREE.Vector2(p.x, p.y));
+        }
+    min.clampScalar(-1, 1);
+    max.clampScalar(-1, 1);
+    const sx = w * pixelRatio / 2, sy = h * pixelRatio / 2;
+    const x0 = Math.floor((min.x + 1) * sx), y0 = Math.floor((min.y + 1) * sy);
+    band.set(x0, y0, Math.ceil((max.x + 1) * sx) - x0, Math.ceil((max.y + 1) * sy) - y0);
+  }
+
+  function sizeSurface() {
+    const { width: w, height: h } = view;
+    // Match the canvas exactly when the budget allows, to avoid resampling.
+    const ratio = Math.min(pixelRatio, surfaceRatio);
+    surface.setSize(Math.round(w * ratio), Math.round(h * ratio));
+    surface.texture.minFilter = surface.texture.magFilter =
+      ratio < pixelRatio ? THREE.LinearFilter : THREE.NearestFilter;
+  }
+
+  // Place the canvas over the visible part of the page and render only that
+  // part of the scene. The pixel count stays the same at any zoom.
+  function fit() {
+    const w = layout.x, h = layout.y;
+    const zoom = visualViewport;
+    const scale = zoom?.scale ?? 1;
+    if (zoom && scale > 1.001) {
+      view.left = Math.max(0, zoom.offsetLeft);
+      view.top = Math.max(0, zoom.offsetTop);
+      view.width = Math.min(w - view.left, zoom.width);
+      view.height = Math.min(h - view.top, zoom.height);
+    } else Object.assign(view, { left: 0, top: 0, width: w, height: h });
+    Object.assign(canvas.style, {
+      left: `${view.left}px`, top: `${view.top}px`,
+      width: `${view.width}px`, height: `${view.height}px`,
+    });
+    const area = view.width * view.height;
+    pixelRatio = Math.min(devicePixelRatio * scale, Math.sqrt(8_300_000 / area));
+    surfaceRatio = Math.min(pixelRatio, Math.sqrt(1_500_000 / area));
+    slowFrames = 0;
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(view.width, view.height, false);
+    post?.setSize(Math.round(view.width * pixelRatio), Math.round(view.height * pixelRatio));
+    sizeSurface();
+    letters.setPixelRatio(pixelRatio);
+    camera.setViewOffset(w, h, view.left, view.top, view.width, view.height);
+    camera.updateProjectionMatrix();
+    measureBand();
     wake();
   }
 
   function resize() {
-    const { clientWidth: w, clientHeight: h } = canvas;
+    const main = canvas.parentElement!;
+    const { clientWidth: w, clientHeight: h } = main;
     if (!w || !h || context.isContextLost()) return;
-    pixelRatio = Math.min(devicePixelRatio, 2, Math.sqrt(1_500_000 / (w*h)));
-    slowFrames = 0;
-    renderer.setPixelRatio(pixelRatio);
-    renderer.setSize(w, h, false);
+    layout.set(w, h);
     unitsPerPixel = 180 / Math.max(w, h);
     const viewHeight = h * unitsPerPixel;
     camera.position.set(0, -distance * Math.sin(tilt), distance * Math.cos(tilt));
     camera.lookAt(0, 0, 0);
     camera.aspect = w / h;
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(viewHeight / (2 * distance)));
-    camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    fit();
 
     // Enclose the far corners of the tilted frustum, leaving space for waves.
     const overscan = 1.04 / (1 - viewHeight * Math.tan(tilt) / (2 * distance));
@@ -236,8 +369,11 @@ export function coffee(
     updateLetters();
   }
 
+  // x and y are fractions of the page's layout, from the bottom left.
   function project(x: number, y: number) {
-    const point = new THREE.Vector3(2*x - 1, 2*y - 1, .5).unproject(camera);
+    const sx = (x * layout.x - view.left) / view.width;
+    const sy = 1 - ((1 - y) * layout.y - view.top) / view.height;
+    const point = new THREE.Vector3(2*sx - 1, 2*sy - 1, .5).unproject(camera);
     const ray = point.sub(camera.position);
     ray.multiplyScalar(-camera.position.z / ray.z).add(camera.position);
     return new THREE.Vector2(.5 + ray.x / extent.x, .5 + ray.y / extent.y);
@@ -274,6 +410,8 @@ export function coffee(
   resize();
   document.fonts.addEventListener("loadingdone", updateLetters);
   window.addEventListener("resize", resize);
+  visualViewport?.addEventListener("resize", fit);
+  visualViewport?.addEventListener("scroll", fit);
   document.addEventListener("visibilitychange", visibilityChanged);
   motion.addEventListener("change", wake);
   return {
@@ -284,6 +422,8 @@ export function coffee(
       canvas.removeEventListener("webglcontextrestored", resize);
       letters.dispose();
       window.removeEventListener("resize", resize);
+      visualViewport?.removeEventListener("resize", fit);
+      visualViewport?.removeEventListener("scroll", fit);
       document.removeEventListener("visibilitychange", visibilityChanged);
       motion.removeEventListener("change", wake);
       cancelAnimationFrame(frame);
@@ -291,6 +431,10 @@ export function coffee(
       uniforms.velocity.value.dispose();
       current.dispose();
       next.dispose();
+      surface.dispose();
+      post?.dispose();
+      blit.geometry.dispose();
+      blit.material.dispose();
       dyeMaterial.dispose();
       resting.dispose();
       rippling.dispose();

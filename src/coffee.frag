@@ -7,16 +7,22 @@ void main() {
   float height = wavesActive ? texture2D(heightMap, coord).r : 0.;
   vec3 point = cameraPosition + viewRay;
   vec2 slope = surfaceSlope(point.xy);
+  // Light focusing follows the waves alone. The meniscus is too narrow to
+  // focus visibly, and its creases between strokes would draw hard lines.
+  vec3 waveNormal = normalize(vec3(-slope, 1.));
 
-  // Coffee climbs the walls of the letters in a meniscus a few tenths of a
-  // unit wide. Tilting the surface lets it catch the light like the real one.
+  // Coffee climbs the walls of the letters in a thin meniscus that catches
+  // the light like the real one. Kept to about a pixel: any wider and it
+  // tilts the surface toward the viewer, hiding the reflection of the letters
+  // just above the waterline. It fades out smoothly, so it never ends in an edge.
   float wall = letterDistance(vec3(point.xy, 0.));
-  const float reach = .32;
+  const float reach = .08;
   if (wall < 4. * reach) {
     float e = .05;
     vec2 away = vec2(letterDistance(vec3(point.x + e, point.y, 0.)) - letterDistance(vec3(point.x - e, point.y, 0.)),
                      letterDistance(vec3(point.x, point.y + e, 0.)) - letterDistance(vec3(point.x, point.y - e, 0.))) / (2. * e);
-    slope -= .95 * exp(-max(wall, 0.) / reach) * away;
+    float rise = exp(-max(wall, 0.) / reach) * smoothstep(4. * reach, 2. * reach, wall);
+    slope -= .6 * rise * away;
   }
   vec3 normal = normalize(vec3(-slope, 1.));
   vec3 incident = normalize(viewRay);
@@ -43,7 +49,7 @@ void main() {
   float concentration = 0.;
   if (wavesActive) {
     vec2 cell = 1. / vec2(textureSize(heightMap, 0));
-    vec3 transmitted = refract(-L, normal, 1./ior);
+    vec3 transmitted = refract(-L, waveNormal, 1./ior);
     vec2 surfacePoint = coord / cell;
     vec2 footprint = surfacePoint + 5. * transmitted.xy / -transmitted.z;
     float area = abs(determinant(mat2(dFdx(surfacePoint), dFdy(surfacePoint))));
@@ -65,8 +71,10 @@ void main() {
   vec3 through = refract(incident, normal, 1./ior);
   float depth = traceLetters(point, through, 4.);
   if (depth >= 0.) {
-    vec3 submerged = letterShade(point + through * depth, through, false) * vec3(.62, .4, .22);
-    radiance = mix(radiance, submerged * (1. - fresnel), exp(-depth * 1.15));
+    // Coffee absorbs blue first, so the bases fade through amber to dark.
+    vec3 submerged = letterShade(point + through * depth, through, false) * vec3(.9, .78, .64);
+    vec3 transmitted = exp(-depth * vec3(.75, 1.25, 2.));
+    radiance = mix(radiance, submerged * (1. - fresnel), transmitted);
   }
 
   // The reflected letters, rendered with the same material. The glossy

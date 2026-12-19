@@ -37,8 +37,11 @@
 
   function stir(event: PointerEvent) {
     if (!(event.buttons & 1)) return;
-    const x = event.clientX / canvas.clientWidth;
-    const y = 1 - event.clientY / canvas.clientHeight;
+    // Measure against the full page: when pinch zoomed, the canvas covers
+    // only the visible part of it.
+    const page = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = (event.clientX - page.left) / page.width;
+    const y = 1 - (event.clientY - page.top) / page.height;
     const previous = pointers.get(event.pointerId);
     if (event.type === "pointerdown") {
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);

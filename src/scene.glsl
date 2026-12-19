@@ -17,7 +17,9 @@ float softbox(vec3 ray, vec2 direction, vec2 spread) {
 }
 
 float keyLight(vec3 ray) {
-  return softbox(ray, normalize(toLight).xy, vec2(.32, .24));
+  // A hot core in the middle of the window draws crisp lines on the bevels.
+  float core = pow(max(dot(ray, normalize(toLight)), 0.), 400.);
+  return softbox(ray, normalize(toLight).xy, vec2(.32, .24)) + 4. * core;
 }
 
 // Radiance arriving from a direction, excluding the letters themselves.
@@ -135,15 +137,10 @@ vec3 causticLight(vec3 p, vec3 n) {
 
 // Glazed ivory. Detailed shading adds self-shadowing, occlusion and caustics
 // for the letters themselves; reflections and refractions skip them.
-vec3 letterShade(vec3 p, vec3 rd, bool detailed) {
+vec3 letterLight(vec3 p, vec3 rd, float shadow, float occlusion, bool detailed) {
   vec3 n = letterNormal(p);
   vec3 L = normalize(toLight);
   float above = p.z / letterSize.y;
-  float shadow = 1., occlusion = 1.;
-  if (detailed) {
-    shadow = letterShadow(p + n * .03, L, 9.);
-    occlusion = letterOcclusion(p, n);
-  }
   // The coffee wets the base, darkening it and making it glossier.
   float wet = 1. - smoothstep(.0, .03, above);
   vec3 albedo = vec3(.88, .83, .76) * (1. - .5 * wet);
@@ -162,11 +159,9 @@ vec3 letterShade(vec3 p, vec3 rd, bool detailed) {
   return albedo * irradiance * (1. - glaze) + specular;
 }
 
-// Soft shoulder for highlights, display gamma, and dither against banding.
-vec3 display(vec3 radiance) {
-  vec3 over = max(radiance - .7, 0.);
-  radiance = min(radiance, .7) + .3 * (1. - exp(-over / .3));
-  vec3 color = sqrt(max(radiance, 0.));
-  float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-  return color + (noise - .5) / 255.;
+vec3 letterShade(vec3 p, vec3 rd, bool detailed) {
+  if (!detailed) return letterLight(p, rd, 1., 1., false);
+  vec3 n = letterNormal(p);
+  return letterLight(p, rd, letterShadow(p + n * .03, normalize(toLight), 9.),
+                     letterOcclusion(p, n), true);
 }

@@ -8,6 +8,7 @@ export function createLettering(
   heading: HTMLElement,
   uniforms: Record<string, THREE.IUniform>,
   scene: string,
+  defines: Record<string, string>,
 ) {
   const mask = document.createElement("canvas");
   const ctx = mask.getContext("2d", { willReadFrequently: true })!;
@@ -20,10 +21,13 @@ export function createLettering(
     letterCenter: { value: center },
     letterDepth: { value: 1 },
     letterRadius: { value: .2 },
+    supersample: { value: false },
   });
   const material = new THREE.ShaderMaterial({
     uniforms,
+    defines,
     transparent: true,
+    depthTest: false,
     depthWrite: false,
     vertexShader: `
       varying vec3 world;
@@ -34,32 +38,68 @@ export function createLettering(
       }
     `,
     fragmentShader: scene + `
-      uniform mat4 projectionMatrix;
+      uniform float cellSize;
+      uniform bool supersample;
       varying vec3 world;
 
-      void main() {
-        vec3 ro = cameraPosition;
-        vec3 rd = normalize(world - ro);
+      // The first hit along a ray, or its closest pass when it misses, with
+      // the share of a footprint of the given angular size that it covers.
+      vec4 traceSample(vec3 ro, vec3 rd, float footprint) {
         vec2 range = letterBounds(ro, rd);
-        // Angular size of a pixel, for coverage at the silhouettes.
-        float pixel = .7 * length(fwidth(rd));
         float t = max(range.x, 0.);
         float closest = 1e9, closestT = t;
         bool hit = false;
         for (int i = 0; i < 96; i++) {
+          if (t > range.y) break;
           float d = letterDistance(ro + rd * t);
-          float ratio = d / (pixel * t);
+          float ratio = d / (footprint * t);
           if (ratio < closest) { closest = ratio; closestT = t; }
           if (ratio < .02) { hit = true; break; }
           t += d;
-          if (t > range.y) break;
         }
-        float alpha = hit ? 1. : clamp(1. - closest, 0., 1.);
-        if (alpha <= 0.) discard;
         vec3 p = ro + rd * closestT;
-        vec4 clip = projectionMatrix * viewMatrix * vec4(p, 1.);
-        gl_FragDepth = .5 + .5 * clip.z / clip.w;
-        gl_FragColor = vec4(display(letterShade(p, rd, true)), alpha);
+        float alpha = hit ? 1. : clamp(1. - closest, 0., 1.);
+        // The coffee hides whatever is below its surface. Fade over the
+        // footprint so the waterline is as smooth as the silhouettes.
+        float water = wavesActive
+          ? cellSize * textureLod(heightMap, .5 + p.xy / surfaceSize, 0.).r : 0.;
+        alpha *= smoothstep(-.5, .5, (p.z - water) / (footprint * closestT));
+        return vec4(p, alpha);
+      }
+
+      void main() {
+        vec3 ro = cameraPosition;
+        vec3 rd = normalize(world - ro);
+        vec3 dx = dFdx(rd), dy = dFdy(rd);
+        // Angular size of a pixel.
+        float pixel = .7 * length(fwidth(rd));
+        if (!supersample) {
+          vec4 s = traceSample(ro, rd, pixel);
+          if (s.w <= 0.) discard;
+          gl_FragColor = vec4(display(letterShade(s.xyz, rd, true)), s.w);
+          return;
+        }
+        // On lower density screens, average four rays in a rotated grid.
+        // A wider probe first skips pixels away from the letters, and its
+        // point supplies the slowly varying shadow and occlusion.
+        vec4 probe = traceSample(ro, rd, 1.5 * pixel);
+        if (probe.w <= 0.) discard;
+        vec3 n = letterNormal(probe.xyz);
+        float shadow = letterShadow(probe.xyz + n * .03, normalize(toLight), 9.);
+        float occlusion = letterOcclusion(probe.xyz, n);
+        const vec2 grid[4] = vec2[4](vec2(.125, .375), vec2(-.375, .125),
+                                     vec2(-.125, -.375), vec2(.375, -.125));
+        vec3 sum = vec3(0.);
+        float cover = 0.;
+        for (int i = 0; i < 4; i++) {
+          vec3 r = normalize(rd + dx * grid[i].x + dy * grid[i].y);
+          vec4 s = traceSample(ro, r, .5 * pixel);
+          if (s.w <= 0.) continue;
+          sum += s.w * letterLight(s.xyz, r, shadow, occlusion, true);
+          cover += s.w;
+        }
+        if (cover <= 0.) discard;
+        gl_FragColor = vec4(display(sum / cover), cover / 4.);
       }
     `,
   });
@@ -72,9 +112,11 @@ export function createLettering(
     const em = parseFloat(style.fontSize);
     const w = Math.ceil(heading.getBoundingClientRect().width + em);
     const h = Math.ceil(2 * em);
-    mask.width = w * 2;
-    mask.height = h * 2;
-    ctx.scale(2, 2);
+    // Dense screens get a finer outline, within the cost of building it.
+    const density = Math.min(3, Math.max(2, Math.ceil(devicePixelRatio)));
+    mask.width = w * density;
+    mask.height = h * density;
+    ctx.scale(density, density);
     ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     ctx.letterSpacing = style.letterSpacing;
     ctx.textAlign = "center";
@@ -89,7 +131,9 @@ export function createLettering(
     // True proportions: the camera's view from above foreshortens the
     // standing letters exactly as it would real ones.
     size.set(w * unitsPerPixel, h * unitsPerPixel);
-    const z = .4 * cap * unitsPerPixel;
+    // Sink the baseline only slightly, so round letters keep their curve
+    // above the coffee and show it in the reflection.
+    const z = .47 * cap * unitsPerPixel;
     const depth = .11 * cap * unitsPerPixel;
     uniforms.letterDepth.value = depth;
     uniforms.letterRadius.value = .3 * depth;
@@ -121,11 +165,17 @@ export function createLettering(
     return strokes;
   }
 
+  // Dense or zoomed rendering already resolves the edges. Otherwise the
+  // letters cover few enough pixels to afford four rays each.
+  function setPixelRatio(ratio: number) {
+    uniforms.supersample.value = ratio < 1.5;
+  }
+
   function dispose() {
     mesh.geometry.dispose();
     material.dispose();
     uniforms.letterField.value.dispose();
   }
 
-  return { mesh, update, dispose };
+  return { mesh, update, setPixelRatio, dispose };
 }
