@@ -55,7 +55,7 @@ export function createFlow(w: number, h: number) {
       divergence[k] = .5*(nextU[k+1]-nextU[k-1] + nextV[k+w]-nextV[k-w]);
     }
     // Warm-start Gauss-Seidel with the previous frame's pressure.
-    for (let pass = 0; pass < 12; pass++) {
+    for (let pass = 0; pass < 8; pass++) {
       for (let j = 1; j < h-1; j++) {
         for (let k = j*w+1; k < (j+1)*w-1; k++) {
           pressure[k] = .25*(pressure[k-1]+pressure[k+1]+pressure[k-w]+pressure[k+w]-divergence[k]);

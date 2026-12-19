@@ -8,11 +8,11 @@ export function createWaves(width: number, height: number) {
   const rate = new Float32Array(size);
   const curvature = new Float32Array(size);
   const damping = new Float32Array(size);
-  // Absorb outgoing waves gradually near the screen edges.
+  // Leave a weak reflected wave when a front reaches the boundary.
   for (let i = 0; i < size; i++) {
     const x = i % width, y = Math.floor(i / width);
     const edge = Math.min(x, y, width - 1 - x, height - 1 - y);
-    damping[i] = .989 - .26 * Math.max(0, 1 - edge / 10) ** 2;
+    damping[i] = .986 - .038 * Math.max(0, 1 - edge / 7) ** 2;
   }
   // The same wave potential drives vertical displacement and horizontal flow.
   const integrated = new Float32Array(size);
@@ -38,7 +38,7 @@ export function createWaves(width: number, height: number) {
     return (4 * axial + diagonal - 20 * a[i]) / 6;
   }
 
-  // Fixed 180 Hz step. Surface tension acts on curvature, so short
+  // Fixed 135 Hz step. Surface tension acts on curvature, so short
   // capillary waves travel faster than the broad gravity wave.
   function step() {
     for (let row = 1; row < height - 1; row++) {
@@ -48,7 +48,7 @@ export function createWaves(width: number, height: number) {
     }
     for (let row = 1; row < height - 1; row++) {
       for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
-        const acceleration = .14 * curvature[i] - .09 * laplace(curvature, i);
+        const acceleration = .16 * curvature[i] - .045 * laplace(curvature, i);
         rate[i] = (rate[i] + acceleration) * damping[i];
         integrated[i] += potential[i];
         potential[i] += rate[i];

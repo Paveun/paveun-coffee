@@ -66,3 +66,6 @@ button span {
 @media (orientation: portrait) {
   h1 { font-size: 15vw; }
 }
+
+/* Keep the heading accessible while WebGL renders the visible lettering. */
+h1.rendered { opacity: 0; }

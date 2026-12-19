@@ -31,7 +31,7 @@ test("rapid taps move the surface and transport color, then settle", () => {
   }
   expect(peak(0)).toBeGreaterThan(.1);
   expect(peak(1)).toBeGreaterThan(.1);
-  for (let i = 0; i < 1080; i++) waves.step();
+  for (let i = 0; i < 6 * 135; i++) waves.step();
   waves.updateSurface();
   expect(peak(0)).toBeLessThan(.001);
 });

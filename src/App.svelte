@@ -35,7 +35,7 @@
 
 <main>
   <canvas bind:this={canvas} aria-hidden="true"></canvas>
-  <h1 bind:this={heading}>Paveun</h1>
+  <h1 bind:this={heading} class:rendered={interactive}>Paveun</h1>
   {#if interactive}
     <button
       aria-label="Stir the coffee"

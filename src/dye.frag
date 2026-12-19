@@ -1,7 +1,7 @@
 varying vec2 coord;
 uniform sampler2D previousDye, velocity, heightMap;
 uniform float time, aspect, dt, visible;
-uniform bool reset;
+uniform bool reset, refreshSource, wavesActive;
 
 float hash(vec2 p) {
   vec3 q = fract(p.xyx * vec3(.1031, .1030, .0973));
@@ -28,18 +28,24 @@ float fbm(vec2 p) {
   return value;
 }
 
-void main() {
+float sourceAt(vec2 coord) {
   vec2 p = (coord-.5)*vec2(max(aspect,1.), max(1./aspect,1.)) + vec2(1.6, 3.2);
   vec2 t = time * vec2(.022,-.017);
   vec2 q = vec2(fbm(p+t), fbm(p+1.-t));
   vec2 r = vec2(fbm(p+q+vec2(1.7,9.2)-t), fbm(p+q+vec2(8.3,2.8)+t));
-  float source = .48*r.x + .52*fbm(p+r);
+  return .48*r.x + .52*fbm(p+r);
+}
+
+void main() {
+  // The base pattern evolves slowly. Keep it in the spare blue channel
+  // while the two higher precision dye channels follow the flow every frame.
+  float source = refreshSource ? sourceAt(coord) : texture2D(previousDye, coord).b;
   vec2 border = smoothstep(vec2(0.), vec2(.06), min(coord, 1.-coord));
   vec2 back = coord - dt*texture2D(velocity, coord).xy*border;
   // Transport the actual surface color with each wave. The green channel
   // holds the potential integrated over all physics steps since the last frame.
   vec2 waveUV = .5 + (coord-.5)/visible;
-  if (dt > 0. && all(lessThan(abs(waveUV-.5), vec2(.5)))) {
+  if (wavesActive && dt > 0. && all(lessThan(abs(waveUV-.5), vec2(.5)))) {
     vec2 cell = 1. / vec2(textureSize(heightMap, 0));
     vec2 travel = .5 * vec2(
       texture2D(heightMap, waveUV + vec2(cell.x,0.)).g - texture2D(heightMap, waveUV - vec2(cell.x,0.)).g,
@@ -51,5 +57,5 @@ void main() {
   // even without floating-point framebuffer support.
   float carried = dot(texture2D(previousDye, back).rg, vec2(1., 1./255.));
   float dye = mix(carried, source, reset ? 1. : 1.-exp(-dt*.18));
-  gl_FragColor = vec4(floor(dye*255.)/255., fract(dye*255.), 0., 1.);
+  gl_FragColor = vec4(floor(dye*255.)/255., fract(dye*255.), source, 1.);
 }

@@ -1,7 +1,11 @@
 varying vec2 coord;
-uniform sampler2D heightMap, dyeMap, shadowMap;
-uniform vec2 shadowSize;
+varying vec3 viewRay;
+uniform sampler2D heightMap, dyeMap, letterMap;
+uniform vec2 letterSize;
+uniform vec3 letterCenter;
+uniform float time;
 uniform float visible;
+uniform bool wavesActive;
 
 // Broad window light and a softer return on the opposite side.
 float softbox(vec3 ray, vec2 direction, vec2 spread) {
@@ -11,13 +15,22 @@ float softbox(vec3 ray, vec2 direction, vec2 spread) {
 
 void main() {
   vec2 cell = 1. / vec2(textureSize(heightMap, 0));
-  float height = texture2D(heightMap, coord).r;
-  vec2 slope = .5 * vec2(
-    texture2D(heightMap, coord + vec2(cell.x,0.)).r - texture2D(heightMap, coord - vec2(cell.x,0.)).r,
-    texture2D(heightMap, coord + vec2(0.,cell.y)).r - texture2D(heightMap, coord - vec2(0.,cell.y)).r
-  );
+  float height = 0.;
+  vec2 slope = vec2(0.);
+  if (wavesActive) {
+    height = texture2D(heightMap, coord).r;
+    slope = .5 * vec2(
+      texture2D(heightMap, coord + vec2(cell.x,0.)).r - texture2D(heightMap, coord - vec2(cell.x,0.)).r,
+      texture2D(heightMap, coord + vec2(0.,cell.y)).r - texture2D(heightMap, coord - vec2(0.,cell.y)).r
+    );
+  }
+  // The slow swell breaks up the reflected letters even between taps.
+  vec3 point = cameraPosition + viewRay;
+  vec2 drift = point.xy * .4 + time * vec2(.52, -.37);
+  slope += .008 * vec2(sin(drift.x + drift.y) + cos(drift.x*.6 - drift.y*1.6),
+                       sin(drift.y + sin(drift.x)) + sin(dot(drift, vec2(.8, 2.5))));
   vec3 normal = normalize(vec3(-slope, 1.));
-  vec3 incident = vec3(0., 0., -1.);
+  vec3 incident = normalize(viewRay);
 
   vec2 uv = .5 + visible * (coord - .5);
   float dye = dot(texture2D(dyeMap, uv).rg, vec2(1.,1./255.));
@@ -31,20 +44,58 @@ void main() {
   const float ior = 1.333;
   float f0 = (ior - 1.) / (ior + 1.);
   f0 *= f0;
-  float fresnel = f0 + (1.-f0) * pow(1.-normal.z, 5.);
+  float fresnel = f0 + (1.-f0) * pow(1.-max(0., dot(normal, -incident)), 5.);
   vec3 reflected = reflect(incident, normal);
-  float key = softbox(reflected, vec2(-.17,.24), vec2(.19,.105));
-  float fill = softbox(reflected, vec2(.31,-.20), vec2(.19,.14));
-  vec3 light = color * vec3(1.,.9,.72) * (10.*key + 2.5*fill);
-  float shading = max(.2, dot(normal, vec3(-.65,.85,1.)));
-  vec3 radiance = mix(color*color*shading, light, fresnel);
-  // Project the raised lettering along the key light. A crest shortens
-  // the shadow, and the tilted surface bends its soft edge.
-  vec2 shadowOffset = vec2(.058, -.129) * shadowSize.y;
-  shadowOffset.x *= cell.x / cell.y;
-  vec2 projected = coord - shadowOffset + cell * (vec2(.65,-.85)*height + 5.*normal.xy);
-  vec2 maskUV = .5 + (projected - .5) / shadowSize;
-  float shade = texture2D(shadowMap, maskUV).a;
-  radiance *= 1. - .86 * shade;
+  // Light comes from just left of the viewer. Use this same direction for
+  // direct shading, reflected highlights, light focusing and cast shadows.
+  vec3 toLight = vec3(-.38, -.94, 1.);
+  float key = softbox(reflected, normalize(toLight).xy, vec2(.32,.24));
+  float fill = softbox(reflected, vec2(.38,.61), vec2(.075,.24));
+  float sky = smoothstep(.77,.97,reflected.y);
+  vec3 light = vec3(1.,.78,.53) * (6.*key + 1.25*fill + .35*sky);
+
+  // Estimate how a small patch of light contracts as it enters the coffee.
+  // Only a shallow layer contributes before the light is absorbed.
+  float concentration = 0.;
+  if (wavesActive) {
+    vec3 incoming = -normalize(toLight);
+    vec3 transmitted = refract(incoming, normal, 1./ior);
+    vec2 surfacePoint = coord / cell;
+    vec2 footprint = surfacePoint + 5. * transmitted.xy / -transmitted.z;
+    float area = abs(determinant(mat2(dFdx(surfacePoint), dFdy(surfacePoint))));
+    float focused = abs(determinant(mat2(dFdx(footprint), dFdy(footprint))));
+    concentration = (area - focused) / max(area + focused, 1.e-6);
+  }
+  float shading = max(.2, dot(normal, toLight));
+  vec3 body = color * color * shading * (1. + .85*concentration);
+  vec3 radiance = mix(body, light, fresnel);
+  // Intersect the reflected view ray with the vertical wordmark. The
+  // mesh depth test hides the submerged portion of the actual letters.
+  vec3 local = point - letterCenter;
+  // Only fragments close to the wordmark can see its shadow or reflection.
+  if (abs(local.y) < letterSize.y * 1.6 && abs(local.x) < letterSize.x * .8) {
+    float travel = -local.y / max(.001, reflected.y);
+    vec2 mirrorUV = .5 + (local.xz + travel * reflected.xz) / letterSize;
+    float reflection = textureLod(letterMap, mirrorUV, 1.6).a * step(0., travel);
+    float fade = exp(-max(0., travel) * 4. / letterSize.y);
+
+    // Trace from the displaced coffee toward the light, intersecting the
+    // lettering only on the far side. Soften the shadow with distance.
+    float distanceToText = -local.y / toLight.y;
+    vec2 shadowUV = .5 + (local.xz + distanceToText * toLight.xz) / letterSize;
+    float blur = float(textureSize(letterMap, 0).y) * .035;
+    float lod = log2(max(1., blur * (.6 + 3. * max(0.,distanceToText) / letterSize.y)));
+    float shade = textureLod(letterMap, shadowUV, lod).a * step(0., distanceToText);
+    radiance *= 1. - .82 * shade;
+    radiance += vec3(1.,.77,.5) * reflection * fade * (.09 + fresnel);
+
+    // A short, attenuated view through the coffee reveals the wet letter bases.
+    vec3 through = refract(incident, normal, 1./ior);
+    float depth = -local.y / max(.001, through.y);
+    vec2 wetUV = .5 + (local.xz + depth * through.xz) / letterSize;
+    float wet = textureLod(letterMap, wetUV, 1.).a * step(0., depth);
+    float contact = exp(-max(depth,0.) * 32. / letterSize.y);
+    radiance = mix(radiance, vec3(.72,.48,.28), .79 * wet * contact);
+  }
   gl_FragColor = vec4(sqrt(radiance), 1.);
 }
