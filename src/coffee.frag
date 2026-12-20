@@ -33,7 +33,8 @@ void main() {
   // Crests concentrate the lighter surface layer. Troughs expose dark coffee.
   dye += .092 * height / sqrt(1. + height*height);
   vec3 color = mix(vec3(.056,.024,.013), vec3(.29,.16,.085), smoothstep(.35,.55,dye));
-  color = mix(color, vec3(.68,.49,.32), smoothstep(.49,.66,dye));
+  float cream = smoothstep(.49,.66,dye);
+  color = mix(color, vec3(.68,.49,.32), cream);
   color *= .76 + .24*smoothstep(.1,.48,length(coord-.5));
 
   // Schlick reflectance rises as the surface turns away from the viewer.
@@ -65,6 +66,10 @@ void main() {
   float shading = .14 + 1.08 * max(0., dot(normal, toLight)) * lit;
   vec3 body = color * color * shading * (1. + .85*concentration) * mix(.3, 1., occlusion);
   vec3 sky = environment(reflected) - lightColor * 6. * key * (1. - lit);
+  // The low backlight glances off ripple crests behind the wordmark.
+  vec2 glint = (reflected.xz - vec2(-.107, .248)) / vec2(.053, .015);
+  float shine = exp(-dot(glint, glint)) + .09 * exp(-.12 * dot(glint, glint));
+  sky += vec3(1.65, .77, .28) * shine;
   vec3 radiance = mix(body, sky * mix(.5, 1., occlusion), fresnel);
 
   // A short, attenuated view through the coffee reveals the submerged letters.
@@ -83,7 +88,8 @@ void main() {
   float travel = traceLetters(point, reflected, 1e4);
   if (travel >= 0.) {
     vec3 mirrored = letterShade(point + reflected * travel, reflected, false);
-    radiance = mix(radiance, mirrored, min(1., fresnel + .11));
+    float clarity = exp(-travel * .032) * (1. - .28 * cream);
+    radiance = mix(radiance, mirrored, min(1., fresnel + .22) * clarity);
   }
 
   // Let the distant coffee recede into the black background.

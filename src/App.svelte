@@ -71,7 +71,14 @@
         }
       }}
     >
-      <span class:hidden={hinted}>Click to stir</span>
+      <span class:hidden={hinted}>
+        <svg aria-hidden="true" width="48" height="18" fill="none" stroke="currentColor">
+          <circle cx="24" cy="9" r="1" fill="currentColor" />
+          <ellipse cx="24" cy="9" rx="13" ry="4" />
+          <ellipse cx="24" cy="9" rx="22" ry="7" opacity=".6" />
+        </svg>
+        Click to stir
+      </span>
     </button>
   {/if}
 </main>

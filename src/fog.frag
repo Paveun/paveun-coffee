@@ -7,11 +7,11 @@ vec2 mistSample(vec3 p) {
   float distant = smoothstep(.24, .95, p.y);
   // Air moves across the wordmark and toward the viewer. Faster eddies
   // roll through the low bank, lifting wisps from the coffee.
-  vec3 scale = vec3(3.5, 5., 12.);
+  vec3 scale = vec3(4.5, 5., 16.);
   vec3 q = p * scale - time * vec3(.055, -.10, .035);
   q.x -= .38 * sin(4. * p.y + 9. * p.z - .28 * time);
   float bank = texture(volumeNoise, q / 32.).r;
-  vec3 warped = q + vec3(0., 0., 1.4 * (bank - .5));
+  vec3 warped = q + vec3(0., 0., 2.4 * (bank - .5));
   float curl = texture(volumeNoise, (2.3 * warped + vec3(.04 * time, 3., 7.)) / 32.).r;
   float detail = texture(volumeNoise, (5.1 * warped + curl) / 32.).r;
   float density = smoothstep(.36, .73, .5 * bank + .34 * curl + .16 * detail);
@@ -27,7 +27,10 @@ vec2 mistSample(vec3 p) {
   vec3 lightStep = .055 * normalize(vec3(-.48, -1.12, 1.));
   float cover = texture(volumeNoise, (q + lightStep * scale) / 32.).r;
   float exposure = smoothstep(-.25, .32, bank - cover + .12 * height);
-  return vec2(extinction, .16 + 1.9 * exposure * exposure);
+  // A pool of amber light at the far left breaks through the vapor.
+  vec2 offset = (p.xy - vec2(-.54, .83)) * vec2(1.9, 2.8);
+  float glow = exp(-dot(offset, offset));
+  return vec2(extinction, .06 + (.44 + 8.5 * glow) * exposure * exposure);
 }
 
 void main() {

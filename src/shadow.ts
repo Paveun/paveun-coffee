@@ -138,7 +138,7 @@ export function createLettering(
     // of light along each edge.
     const depth = .13 * cap * unitsPerPixel;
     uniforms.letterDepth.value = depth;
-    uniforms.letterRadius.value = .06 * depth;
+    uniforms.letterRadius.value = .095 * depth;
     mesh.scale.set(size.x, size.y, depth);
     mesh.position.set(0, 0, z);
     center.copy(mesh.position);

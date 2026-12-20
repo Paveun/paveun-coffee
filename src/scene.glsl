@@ -30,7 +30,9 @@ vec3 environment(vec3 ray) {
   float backdrop = smoothstep(.65, .95, ray.y);
   vec3 room = vec3(.05, .035, .024) * smoothstep(-.1, .4, ray.z);
   vec3 coffee = vec3(.016, .008, .004) * (1. - smoothstep(-.1, 0., ray.z));
-  return lightColor * (6. * keyLight(ray) + 1.25 * fill)
+  // A high strip light makes a narrow rim along the glazed edges.
+  float rim = softbox(ray, vec2(-.18, .64), vec2(.58, .065));
+  return lightColor * (6. * keyLight(ray) + 1.25 * fill + 3. * rim)
     + room * mix(1., .24, backdrop) + coffee;
 }
 
@@ -149,12 +151,15 @@ vec3 letterLight(vec3 p, vec3 rd, float shadow, float occlusion, bool detailed) 
   float above = p.z / letterSize.y;
   // The coffee wets the base, darkening it and making it glossier.
   float wet = 1. - smoothstep(.0, .03, above);
-  vec3 albedo = vec3(.88, .83, .76) * (1. - .5 * wet);
+  vec3 albedo = mix(vec3(.75, .54, .34), vec3(.98, .93, .84), smoothstep(-.04, .30, above));
+  albedo *= 1. - .55 * wet;
   // Light from the coffee below fades with height and faces downward.
   float near = exp(-max(above, 0.) * 9.);
   vec3 irradiance = vec3(1., .86, .7) * 1.02 * max(0., dot(n, L)) * shadow
     + vec3(.6, .58, .56) * (.34 + .3 * max(n.z, 0.) + .06 * n.x) * occlusion
     + vec3(.34, .18, .09) * near * (.65 - .35 * n.z) * occlusion;
+  // Light skims the upper edges from the far side of the coffee.
+  irradiance += vec3(1., .64, .32) * .85 * max(0., dot(n, normalize(vec3(-.45, 1., .5))));
   if (detailed) irradiance += causticLight(p, n) * occlusion;
   // Clear glaze over the body.
   float cosine = max(0., dot(n, -rd));

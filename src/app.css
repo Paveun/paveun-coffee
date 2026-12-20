@@ -18,8 +18,8 @@ main {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(ellipse at 74% 12%, #94583080, transparent 64%),
-    radial-gradient(ellipse at 30% 75%, #160804, #42200f);
+    radial-gradient(ellipse at 24% 42%, #a8532060, transparent 48%),
+    linear-gradient(#060302 15%, #331507 50%, #100503);
   user-select: none;
 }
 
@@ -33,7 +33,7 @@ canvas, button {
 h1 {
   position: relative;
   margin: 0;
-  font: 700 clamp(8vw, 13vh, 15vw)/1 "Outfit", system-ui, sans-serif;
+  font: 700 clamp(11vw, 18vh, 18vw)/1 "Outfit", system-ui, sans-serif;
   letter-spacing: .1em;
   padding-left: .1em;
   text-transform: uppercase;
@@ -50,8 +50,9 @@ button {
   cursor: pointer;
   touch-action: pinch-zoom;
   color: inherit;
-  font: 500 13px system-ui, sans-serif;
-  letter-spacing: .06em;
+  font: 500 11px system-ui, sans-serif;
+  letter-spacing: .18em;
+  text-transform: uppercase;
   display: grid;
   align-content: end;
   padding-bottom: max(5vh, env(safe-area-inset-bottom));
@@ -65,7 +66,16 @@ button::before {
   background: linear-gradient(transparent, #16080275);
 }
 
-button span { position: relative; }
+button span {
+  position: relative;
+  justify-self: center;
+}
+
+button svg {
+  display: block;
+  margin: 0 auto 8px;
+  overflow: visible;
+}
 
 button:focus-visible {
   outline: 2px solid currentColor;
@@ -82,7 +92,7 @@ button.stirred::before, .hidden {
 
 @media (pointer: coarse) {
   button span { font-size: 0; }
-  button span::after { content: "Tap to stir"; font-size: 13px; }
+  button span::after { content: "Tap to stir"; font-size: 11px; }
 }
 
 /* Match the camera and front face in coffee.ts and shadow.ts. Rotate
@@ -124,6 +134,19 @@ canvas.ready {
     from { transform: translate(-50%, -50%) scale(.1); }
     20% { opacity: .28; }
     to { transform: translate(-50%, -50%) scale(1.2); opacity: 0; }
+  }
+
+  button ellipse {
+    transform-origin: center;
+    animation: spread 3.8s ease-out infinite;
+  }
+
+  button ellipse + ellipse { animation-delay: -1.9s; }
+
+  @keyframes spread {
+    from { transform: scale(.18); opacity: 0; }
+    20% { opacity: 1; }
+    to { transform: scale(1.25); opacity: 0; }
   }
 
   button { animation: reveal .35s .25s backwards; }

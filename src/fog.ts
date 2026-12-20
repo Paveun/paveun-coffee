@@ -58,7 +58,7 @@ export function createFog(camera: THREE.PerspectiveCamera, time: THREE.IUniform<
         vec2 samplePair = front ? mist.rb : mist.ga;
         vec2 fog = samplePair * samplePair;
         float light = fog.y / max(fog.x, .0001);
-        vec3 color = vec3(.022, .019, .017) + vec3(.135, .085, .048) * light;
+        vec3 color = vec3(.009, .006, .005) + vec3(.20, .084, .027) * light;
         gl_FragColor = vec4(display(color), fog.x);
       }
     `,
