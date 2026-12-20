@@ -136,7 +136,7 @@ export function createLettering(
     const z = .47 * cap * unitsPerPixel;
     // A deep slab with crisp edges: just enough rounding to catch a line
     // of light along each edge.
-    const depth = .145 * cap * unitsPerPixel;
+    const depth = .155 * cap * unitsPerPixel;
     uniforms.letterDepth.value = depth;
     uniforms.letterRadius.value = .095 * depth;
     mesh.scale.set(size.x, size.y, depth);
@@ -164,6 +164,7 @@ export function createLettering(
       const col = Math.floor(cols / 2 + ((x + .5) / mask.width - .5) * cells);
       strokes[col] = 1;
     }
+    mask.width = mask.height = 0;
     return strokes;
   }
 
@@ -174,6 +175,7 @@ export function createLettering(
   }
 
   function dispose() {
+    mask.width = mask.height = 0;
     mesh.geometry.dispose();
     material.dispose();
     uniforms.letterField.value.dispose();

@@ -88,24 +88,23 @@ export function createPost() {
     strength.value = .68 / Math.max(1, levels.length);
   }
 
-  function pass(material: THREE.ShaderMaterial, input: THREE.Texture, size: THREE.Vector2,
+  function pass(material: THREE.ShaderMaterial, input: THREE.WebGLRenderTarget,
     renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | null) {
     quad.material = material;
-    source.value = input;
-    texel.value.set(1 / size.x, 1 / size.y);
+    source.value = input.texture;
+    texel.value.set(1 / input.width, 1 / input.height);
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
   }
 
   function render(renderer: THREE.WebGLRenderer) {
-    const size = (t: THREE.WebGLRenderTarget) => new THREE.Vector2(t.width, t.height);
     if (levels.length) {
-      pass(prefilter, frame.texture, size(frame), renderer, levels[0]);
+      pass(prefilter, frame, renderer, levels[0]);
       for (let i = 1; i < levels.length; i++) {
-        pass(downsample, levels[i - 1].texture, size(levels[i - 1]), renderer, levels[i]);
+        pass(downsample, levels[i - 1], renderer, levels[i]);
       }
       for (let i = levels.length - 1; i > 0; i--) {
-        pass(upsample, levels[i].texture, size(levels[i]), renderer, levels[i - 1]);
+        pass(upsample, levels[i], renderer, levels[i - 1]);
       }
     }
     quad.material = composite;

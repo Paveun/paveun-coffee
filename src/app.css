@@ -18,8 +18,8 @@ main {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(ellipse 46% 32% at 28% 52%, #9a471848, transparent 70%),
-    linear-gradient(#040201 38%, #261006 58%, #0e0502 100%);
+    radial-gradient(ellipse 46% 28% at 28% 58%, #9a471848, transparent 70%),
+    linear-gradient(#030101 42%, #1c0c05 58%, #0d0402 100%);
   user-select: none;
 }
 
@@ -33,12 +33,13 @@ canvas, button {
 h1 {
   position: relative;
   margin: 0;
+  transform: translateY(10vh);
   font: 700 clamp(11vw, 18vh, 18vw)/1 "Outfit", system-ui, sans-serif;
   letter-spacing: .1em;
   padding-left: .1em;
   text-transform: uppercase;
   /* Stack the extruded top edge above the face, like the rendered slab. */
-  text-shadow: 0 -.009em 0 #f7ecdb, 0 -.017em 0 #f2e5d1, 0 -.025em 0 #ead9c1,
+  text-shadow: 0 -.007em 0 #f7ecdb, 0 -.014em 0 #f2e5d1,
     0 .012em .012em #96785b;
 }
 
@@ -60,8 +61,10 @@ button {
   transition: color .3s;
 }
 
-button:hover {
-  color: #f4e6d4;
+@media (hover: hover) {
+  button:hover {
+    color: #f4e6d4;
+  }
 }
 
 button::before {
@@ -106,7 +109,7 @@ h1 span {
   display: block;
   color: #efe2cc;
   text-box: trim-both cap alphabetic;
-  transform: perspective(266.67vmax) rotateX(-13deg) translateY(-.47cap);
+  transform: perspective(111.11vmax) rotateX(-3deg) translateY(-.47cap);
 }
 
 canvas {
@@ -148,6 +151,8 @@ canvas.ready {
 
   button ellipse + ellipse { animation-delay: -1.9s; }
 
+  .hidden ellipse { animation: none; }
+
   @keyframes spread {
     from { transform: scale(.18); opacity: 0; }
     20% { opacity: 1; }
@@ -159,5 +164,5 @@ canvas.ready {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  canvas.ready, button::before, button span { transition: none; }
+  canvas.ready, button, button::before, button span { transition: none; }
 }

@@ -24,7 +24,9 @@ float keyLight(vec3 ray) {
 
 // Radiance arriving from a direction, excluding the letters themselves.
 vec3 environment(vec3 ray) {
-  float fill = softbox(ray, vec2(.38, .61), vec2(.075, .24));
+  // Keep the right-side fill elevated so it catches letter bevels without
+  // creating a stray reflection spot in the lower-right foreground coffee.
+  float fill = softbox(ray, vec2(.44, .56), vec2(.08, .20)) * smoothstep(.36, .68, ray.z);
   // The far side of the room opens onto the black backdrop. Keep the
   // window highlights without washing out the coffee at grazing angles.
   float backdrop = smoothstep(.65, .95, ray.y);
