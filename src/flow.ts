@@ -12,8 +12,8 @@ export function createFlow(w: number, h: number) {
     // Offset each impulse so repeated taps exchange liquid with their surroundings.
     const dragging = travelX !== 0 || travelY !== 0;
     if (!dragging) angle += 2.4;
-    const radius = scale * .12;
-    const offset = dragging ? 0 : radius * .46;
+    const radius = scale * .065;
+    const offset = dragging ? 0 : radius * .5;
     const cx = x * w + Math.cos(angle) * offset;
     const cy = y * h + Math.sin(angle) * offset;
     const reach = Math.ceil(3 * radius);
@@ -21,8 +21,8 @@ export function createFlow(w: number, h: number) {
       for (let i = Math.max(1, Math.floor(cx)-reach); i < Math.min(w-1, cx+reach); i++) {
         const dx = i - cx, dy = j - cy;
         const weight = Math.exp(-(dx * dx + dy * dy) / (radius * radius));
-        u[j*w+i] += weight * (dragging ? travelX*w*5 : -dy*strength);
-        v[j*w+i] += weight * (dragging ? travelY*h*5 : dx*strength);
+        u[j*w+i] += weight * (dragging ? travelX*w*8.2 : -dy*strength*1.65);
+        v[j*w+i] += weight * (dragging ? travelY*h*8.2 : dx*strength*1.65);
       }
     }
   }

@@ -38,22 +38,50 @@ vec3 environment(vec3 ray) {
     + room * mix(1., .18, backdrop) + coffee;
 }
 
-// Slope of the coffee from the simulated waves. Between stirs the surface
-// is still, so reflections are a clean mirror.
-vec2 surfaceSlope(vec2 xy) {
-  if (!wavesActive) return vec2(0.);
-  vec2 uv = .5 + xy / surfaceSize;
-  vec2 cell = 1. / vec2(textureSize(heightMap, 0));
-  return .5 * vec2(
-    textureLod(heightMap, uv + vec2(cell.x, 0.), 0.).r - textureLod(heightMap, uv - vec2(cell.x, 0.), 0.).r,
-    textureLod(heightMap, uv + vec2(0., cell.y), 0.).r - textureLod(heightMap, uv - vec2(0., cell.y), 0.).r);
-}
-
 // The wordmark outline as a distance field in world units on the xz plane.
 float outline(vec2 xz) {
   vec2 uv = .5 + (xz - letterCenter.xz) / letterSize;
   vec2 inside = clamp(uv, 0., 1.);
   return textureLod(letterField, inside, 0.).r + length((uv - inside) * letterSize);
+}
+
+// Wave height at xy, keeping samples on the same side of the waterline
+// barrier where letters stand so waves meet the walls cleanly without
+// bleeding across or creating a hard step at letter corners.
+float waveHeight(vec2 xy) {
+  if (!wavesActive) return 0.;
+  vec2 uv = .5 + xy / surfaceSize;
+  float rows = float(textureSize(heightMap, 0).y);
+  float cellY = 1. / rows;
+  float midY = .5 * letterDepth;
+  float span = surfaceSize.y * cellY + midY;
+  float nearY = 1. - smoothstep(midY, span, abs(xy.y - midY));
+  if (nearY > 0.) {
+    float wallMask = smoothstep(.7, .0, outline(vec2(xy.x, 0.))) * nearY;
+    float frontRow = (floor(.5 * rows + .5) - .5) * cellY;
+    float clampedY = xy.y <= midY ? min(uv.y, frontRow) : max(uv.y, frontRow + cellY);
+    uv.y = mix(uv.y, clampedY, wallMask);
+  }
+  return textureLod(heightMap, uv, 0.).r;
+}
+
+// Slope of the coffee from the simulated waves. Between stirs the surface
+// is still, so reflections are a clean mirror.
+vec2 surfaceSlope(vec2 xy) {
+  if (!wavesActive) return vec2(0.);
+  vec2 stepWorld = surfaceSize / vec2(textureSize(heightMap, 0));
+  float sx = .5 * (waveHeight(xy + vec2(stepWorld.x, 0.)) - waveHeight(xy - vec2(stepWorld.x, 0.)));
+  float midY = .5 * letterDepth;
+  float syCenter = .5 * (waveHeight(xy + vec2(0., stepWorld.y)) - waveHeight(xy - vec2(0., stepWorld.y)));
+  float wallMask = smoothstep(.7, .0, outline(vec2(xy.x, 0.)))
+    * (1. - smoothstep(midY, stepWorld.y + midY, abs(xy.y - midY)));
+  if (wallMask > 0.) {
+    float syOneSided = xy.y <= midY
+      ? waveHeight(xy) - waveHeight(xy - vec2(0., stepWorld.y))
+      : waveHeight(xy + vec2(0., stepWorld.y)) - waveHeight(xy);
+    return vec2(sx, mix(syCenter, syOneSided, wallMask));
+  }
+  return vec2(sx, syCenter);
 }
 
 // The outline extruded back from the front face, with rounded edges.
@@ -153,8 +181,8 @@ vec3 letterLight(vec3 p, vec3 rd, float shadow, float occlusion, bool detailed) 
   float above = p.z / letterSize.y;
   // The coffee wets the base, darkening it and making it glossier.
   float wet = 1. - smoothstep(.0, .03, above);
-  vec3 albedo = mix(vec3(.72, .48, .28), vec3(.99, .95, .87), smoothstep(-.04, .32, above));
-  albedo *= 1. - .58 * wet;
+  vec3 albedo = mix(vec3(.74, .52, .32), vec3(.99, .95, .87), smoothstep(-.04, .30, above));
+  albedo *= 1. - .36 * wet;
   // Light from the coffee below fades with height and faces downward.
   float near = exp(-max(above, 0.) * 8.5);
   vec3 irradiance = vec3(1., .86, .7) * 1.04 * max(0., dot(n, L)) * shadow

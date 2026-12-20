@@ -370,7 +370,7 @@ export function coffee(
     }
     uniforms.velocity.value.dispose();
     uniforms.velocity.value = velocity;
-    current.setSize(Math.ceil(cols*1.5), Math.ceil(rows*1.5));
+    current.setSize(Math.ceil(cols * 2), Math.ceil(rows * 2));
     next.setSize(current.width, current.height);
     elapsed = remaining = flowElapsed = 0;
     flowDirty = false;

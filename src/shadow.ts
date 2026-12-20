@@ -61,8 +61,7 @@ export function createLettering(
         float alpha = hit ? 1. : clamp(1. - closest, 0., 1.);
         // The coffee hides whatever is below its surface. Fade over the
         // footprint so the waterline is as smooth as the silhouettes.
-        float water = wavesActive
-          ? cellSize * textureLod(heightMap, .5 + p.xy / surfaceSize, 0.).r : 0.;
+        float water = wavesActive ? cellSize * waveHeight(p.xy) : 0.;
         alpha *= smoothstep(-.5, .5, (p.z - water) / (footprint * closestT));
         return vec4(p, alpha);
       }
