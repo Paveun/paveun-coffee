@@ -64,7 +64,7 @@ button {
 @media (hover: hover) {
   button.over { cursor: grab; }
   button.stirring { cursor: grabbing; }
-  button:hover {
+  button.over:hover {
     color: #f4e6d4;
   }
 }
