@@ -67,7 +67,7 @@
       onclick={(event) => {
         if (event.detail === 0) {
           hinted = true;
-          surface?.stir(0.5, 0.5, 2.5);
+          surface?.stir(0.5, 0.28, 2.5);
         }
       }}
     >

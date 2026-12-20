@@ -19,7 +19,7 @@ float farNoise(vec2 p) {
 float farFbm(vec2 p) {
   float value = 0.;
   float weight = .5;
-  for (int i = 0; i < 4; ++i) {
+  for (int i = 0; i < 5; ++i) {
     value += weight * farNoise(p);
     p = mat2(.88, .48, -.48, .88) * p * 2. + 100.;
     weight *= .5;

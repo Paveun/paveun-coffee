@@ -93,3 +93,21 @@ test("2D solid letter footprints keep interior still and reflect waves", () => {
   }
   expect(interior).toBe(0);
 });
+
+test("flow obstacles stay still and deflect approaching currents sideways", () => {
+  const flow = createFlow(64, 64);
+  const strokes = new Uint8Array(64);
+  strokes.fill(1, 24, 40);
+  flow.setObstacles(.5, strokes, 2, 1);
+  // Push fluid straight upward into the middle of the solid barrier.
+  flow.stir(.5, .44, 2, 0, .08);
+  for (let i = 0; i < 6; i++) flow.step(1 / 30, 0);
+  const solidCell = 2 * (32 * 64 + 32);
+  expect(flow.pixels[solidCell]).toBe(0);
+  expect(flow.pixels[solidCell + 1]).toBe(0);
+  // Pressure built against the obstacle must deflect flow outward left and right.
+  const leftDeflect = flow.pixels[2 * (31 * 64 + 27)];
+  const rightDeflect = flow.pixels[2 * (31 * 64 + 37)];
+  expect(leftDeflect).toBeLessThan(0);
+  expect(rightDeflect).toBeGreaterThan(0);
+});

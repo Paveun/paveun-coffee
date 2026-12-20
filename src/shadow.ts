@@ -68,10 +68,14 @@ export function createLettering(
           float hBound = min(2.2 * cellSize, ro.z * .8);
           float tStart = max((hBound - ro.z) / rd.z, 1.);
           if (closestT > tStart) {
-            float dt = (closestT - tStart) / 10.;
-            for (int i = 1; i < 10; i++) {
+            float dt = (closestT - tStart) / 16.;
+            for (int i = 1; i < 16; i++) {
               vec3 q = ro + rd * (tStart + dt * float(i));
-              clearance = min(clearance, q.z - cellSize * waveHeight(q.xy));
+              vec2 quv = .5 + q.xy / surfaceSize;
+              float qedge = min(min(quv.x, 1. - quv.x), min(quv.y, 1. - quv.y));
+              float qsim = smoothstep(0., .12, qedge);
+              float qh = qsim > 0. ? cellSize * waveHeight(q.xy) * qsim : 0.;
+              clearance = min(clearance, q.z - qh);
             }
           }
         }

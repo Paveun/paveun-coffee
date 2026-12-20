@@ -35,6 +35,7 @@ export function createFlow(w: number, h: number) {
     const reach = Math.ceil(3 * radius);
     for (let j = Math.max(1, Math.floor(cy)-reach); j < Math.min(h-1, cy+reach); j++) {
       for (let i = Math.max(1, Math.floor(cx)-reach); i < Math.min(w-1, cx+reach); i++) {
+        if (solid[j*w+i]) continue;
         const dx = i - cx, dy = j - cy;
         const weight = Math.exp(-(dx * dx + dy * dy) / (radius * radius));
         u[j*w+i] += weight * (dragging ? travelX*w*8.2 : -dy*strength*1.65);
@@ -53,6 +54,10 @@ export function createFlow(w: number, h: number) {
     for (let j = 1; j < h-1; j++) {
       for (let i = 1; i < w-1; i++) {
         const k = j*w+i;
+        if (solid[k]) {
+          nextU[k] = nextV[k] = 0;
+          continue;
+        }
         const x = Math.max(0, Math.min(w-1.001, i - dt*u[k]));
         const y = Math.max(0, Math.min(h-1.001, j - dt*v[k]));
         const from = Math.floor(y)*w + Math.floor(x);
@@ -67,14 +72,23 @@ export function createFlow(w: number, h: number) {
       }
     }
 
-    for (let k = w; k < w*(h-1); k++) {
-      divergence[k] = .5*(nextU[k+1]-nextU[k-1] + nextV[k+w]-nextV[k-w]);
+    for (let j = 1; j < h-1; j++) {
+      for (let k = j*w+1; k < (j+1)*w-1; k++) {
+        divergence[k] = solid[k] ? 0 : .5*(nextU[k+1]-nextU[k-1] + nextV[k+w]-nextV[k-w]);
+      }
     }
-    // Warm-start Gauss-Seidel with the previous frame's pressure.
+    // Warm-start Gauss-Seidel with Neumann (zero-flux) boundaries on solid cells
+    // so pressure builds against the letters and deflects crema around them.
     for (let pass = 0; pass < 8; pass++) {
       for (let j = 1; j < h-1; j++) {
         for (let k = j*w+1; k < (j+1)*w-1; k++) {
-          pressure[k] = .25*(pressure[k-1]+pressure[k+1]+pressure[k-w]+pressure[k+w]-divergence[k]);
+          if (solid[k]) continue;
+          let sum = 0, count = 0;
+          if (!solid[k-1]) { sum += pressure[k-1]; count++; }
+          if (!solid[k+1]) { sum += pressure[k+1]; count++; }
+          if (!solid[k-w]) { sum += pressure[k-w]; count++; }
+          if (!solid[k+w]) { sum += pressure[k+w]; count++; }
+          if (count > 0) pressure[k] = (sum - divergence[k]) / count;
         }
       }
     }
@@ -84,8 +98,13 @@ export function createFlow(w: number, h: number) {
           u[k] = v[k] = pixels[2*k] = pixels[2*k+1] = 0;
           continue;
         }
-        u[k] = nextU[k] - .5*(pressure[k+1]-pressure[k-1]);
-        v[k] = nextV[k] - .5*(pressure[k+w]-pressure[k-w]);
+        const pk = pressure[k];
+        const pL = solid[k-1] ? pk : pressure[k-1];
+        const pR = solid[k+1] ? pk : pressure[k+1];
+        const pD = solid[k-w] ? pk : pressure[k-w];
+        const pU = solid[k+w] ? pk : pressure[k+w];
+        u[k] = nextU[k] - .5*(pR - pL);
+        v[k] = nextV[k] - .5*(pU - pD);
         pixels[2*k] = u[k]/w;
         pixels[2*k+1] = v[k]/h;
       }
