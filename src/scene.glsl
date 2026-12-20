@@ -25,10 +25,13 @@ float keyLight(vec3 ray) {
 // Radiance arriving from a direction, excluding the letters themselves.
 vec3 environment(vec3 ray) {
   float fill = softbox(ray, vec2(.38, .61), vec2(.075, .24));
-  float sky = smoothstep(.77, .97, ray.y);
+  // The far side of the room opens onto the black backdrop. Keep the
+  // window highlights without washing out the coffee at grazing angles.
+  float backdrop = smoothstep(.65, .95, ray.y);
   vec3 room = vec3(.05, .035, .024) * smoothstep(-.1, .4, ray.z);
   vec3 coffee = vec3(.016, .008, .004) * (1. - smoothstep(-.1, 0., ray.z));
-  return lightColor * (6. * keyLight(ray) + 1.25 * fill + .35 * sky) + room + coffee;
+  return lightColor * (6. * keyLight(ray) + 1.25 * fill)
+    + room * mix(1., .24, backdrop) + coffee;
 }
 
 // Slope of the coffee from the simulated waves. Between stirs the surface
@@ -149,7 +152,7 @@ vec3 letterLight(vec3 p, vec3 rd, float shadow, float occlusion, bool detailed) 
   vec3 albedo = vec3(.88, .83, .76) * (1. - .5 * wet);
   // Light from the coffee below fades with height and faces downward.
   float near = exp(-max(above, 0.) * 9.);
-  vec3 irradiance = vec3(1., .86, .7) * .92 * max(0., dot(n, L)) * shadow
+  vec3 irradiance = vec3(1., .86, .7) * 1.02 * max(0., dot(n, L)) * shadow
     + vec3(.6, .58, .56) * (.34 + .3 * max(n.z, 0.) + .06 * n.x) * occlusion
     + vec3(.34, .18, .09) * near * (.65 - .35 * n.z) * occlusion;
   if (detailed) irradiance += causticLight(p, n) * occlusion;

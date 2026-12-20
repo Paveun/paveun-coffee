@@ -60,9 +60,9 @@ void main() {
 
   // The letters block part of the window, both for the body and for the
   // reflected highlight, and crowd out the ambient light near their base.
-  float lit = letterShadow(point + normal * .02, L, 5.);
+  float lit = letterShadow(point + normal * .02, L, 9.);
   float occlusion = wall < 2. * letterDepth ? letterOcclusion(point, normal) : 1.;
-  float shading = max(.2, dot(normal, toLight) * mix(.25, 1., lit));
+  float shading = .14 + 1.08 * max(0., dot(normal, toLight)) * lit;
   vec3 body = color * color * shading * (1. + .85*concentration) * mix(.3, 1., occlusion);
   vec3 sky = environment(reflected) - lightColor * 6. * key * (1. - lit);
   vec3 radiance = mix(body, sky * mix(.5, 1., occlusion), fresnel);
