@@ -8,8 +8,8 @@
 
 body {
   margin: 0;
-  background: #210a04;
-  color: #e8d8c8;
+  background: #0a0402;
+  color: #ebd9c4;
 }
 
 main {
@@ -18,8 +18,8 @@ main {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(ellipse at 74% 12%, #94583080, transparent 64%),
-    radial-gradient(ellipse at 30% 75%, #160804, #42200f);
+    radial-gradient(ellipse 46% 28% at 28% 58%, #9a471848, transparent 70%),
+    linear-gradient(#030101 42%, #1c0c05 58%, #0d0402 100%);
   user-select: none;
 }
 
@@ -33,12 +33,13 @@ canvas, button {
 h1 {
   position: relative;
   margin: 0;
-  font: 700 clamp(8vw, 13vh, 15vw)/1 "Outfit", system-ui, sans-serif;
+  transform: translateY(10vh);
+  font: 700 clamp(11vw, 18vh, 18vw)/1 "Outfit", system-ui, sans-serif;
   letter-spacing: .1em;
   padding-left: .1em;
   text-transform: uppercase;
   /* Stack the extruded top edge above the face, like the rendered slab. */
-  text-shadow: 0 -.009em 0 #f7ecdb, 0 -.017em 0 #f2e5d1, 0 -.025em 0 #ead9c1,
+  text-shadow: 0 -.007em 0 #f7ecdb, 0 -.014em 0 #f2e5d1,
     0 .012em .012em #96785b;
 }
 
@@ -47,25 +48,44 @@ button {
   background: transparent;
   /* The button covers the viewport. Ripples provide the tap feedback. */
   -webkit-tap-highlight-color: transparent;
-  cursor: pointer;
+  cursor: default;
   touch-action: pinch-zoom;
-  color: inherit;
-  font: 500 13px system-ui, sans-serif;
-  letter-spacing: .06em;
+  color: #ebd9c4c2;
+  font: 500 10.5px system-ui, sans-serif;
+  letter-spacing: .22em;
+  text-transform: uppercase;
   display: grid;
   align-content: end;
-  padding-bottom: max(5vh, env(safe-area-inset-bottom));
-  text-shadow: 0 1px 5px #170701;
+  padding-bottom: max(4.5vh, env(safe-area-inset-bottom));
+  text-shadow: 0 1px 8px #0c0401;
+  transition: color .3s;
+}
+
+@media (hover: hover) {
+  button.over { cursor: grab; }
+  button.stirring { cursor: grabbing; }
+  button.over:hover {
+    color: #f4e6d4;
+  }
 }
 
 button::before {
   content: "";
   position: absolute;
-  inset: 82% 0 0;
-  background: linear-gradient(transparent, #16080275);
+  inset: 80% 0 0;
+  background: linear-gradient(transparent, #09030188);
 }
 
-button span { position: relative; }
+button span {
+  position: relative;
+  justify-self: center;
+}
+
+button svg {
+  display: block;
+  margin: 0 auto 8px;
+  overflow: visible;
+}
 
 button:focus-visible {
   outline: 2px solid currentColor;
@@ -82,7 +102,7 @@ button.stirred::before, .hidden {
 
 @media (pointer: coarse) {
   button span { font-size: 0; }
-  button span::after { content: "Tap to stir"; font-size: 13px; }
+  button span::after { content: "Tap to stir"; font-size: 10.5px; }
 }
 
 /* Match the camera and front face in coffee.ts and shadow.ts. Rotate
@@ -91,7 +111,7 @@ h1 span {
   display: block;
   color: #efe2cc;
   text-box: trim-both cap alphabetic;
-  transform: perspective(266.67vmax) rotateX(-16deg) translateY(-.47cap);
+  transform: perspective(111.11vmax) rotateX(-3deg) translateY(-.47cap);
 }
 
 canvas {
@@ -126,10 +146,25 @@ canvas.ready {
     to { transform: translate(-50%, -50%) scale(1.2); opacity: 0; }
   }
 
+  button ellipse {
+    transform-origin: center;
+    animation: spread 3.8s ease-out infinite;
+  }
+
+  button ellipse + ellipse { animation-delay: -1.9s; }
+
+  .hidden ellipse { animation: none; }
+
+  @keyframes spread {
+    from { transform: scale(.18); opacity: 0; }
+    20% { opacity: 1; }
+    to { transform: scale(1.25); opacity: 0; }
+  }
+
   button { animation: reveal .35s .25s backwards; }
   @keyframes reveal { from { opacity: 0; } }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  canvas.ready, button::before, button span { transition: none; }
+  canvas.ready, button, button::before, button span { transition: none; }
 }

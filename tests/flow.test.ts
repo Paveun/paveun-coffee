@@ -75,3 +75,39 @@ test("a solid waterline blocks transmission from either side", () => {
     expect(peak).toBeLessThan(.00001);
   }
 });
+
+test("2D solid letter footprints keep interior still and reflect waves", () => {
+  const waves = createWaves(96, 64);
+  const strokes = new Uint8Array(96);
+  strokes.fill(1, 42, 54);
+  waves.setWaterline(.5, strokes, 2);
+  waves.disturb(.5, .38, 2.5);
+  for (let i = 0; i < 50; i++) waves.step();
+  waves.updateSurface();
+  // Interior solid rows (32 and 33 across cols 42..53) must stay completely still.
+  let interior = 0;
+  for (let row = 32; row <= 33; row++) {
+    for (let col = 42; col < 54; col++) {
+      interior = Math.max(interior, Math.abs(DataUtils.fromHalfFloat(waves.surface[2 * (row * 96 + col)])));
+    }
+  }
+  expect(interior).toBe(0);
+});
+
+test("flow obstacles stay still and deflect approaching currents sideways", () => {
+  const flow = createFlow(64, 64);
+  const strokes = new Uint8Array(64);
+  strokes.fill(1, 24, 40);
+  flow.setObstacles(.5, strokes, 2, 1);
+  // Push fluid straight upward into the middle of the solid barrier.
+  flow.stir(.5, .44, 2, 0, .08);
+  for (let i = 0; i < 6; i++) flow.step(1 / 30, 0);
+  const solidCell = 2 * (32 * 64 + 32);
+  expect(flow.pixels[solidCell]).toBe(0);
+  expect(flow.pixels[solidCell + 1]).toBe(0);
+  // Pressure built against the obstacle must deflect flow outward left and right.
+  const leftDeflect = flow.pixels[2 * (31 * 64 + 27)];
+  const rightDeflect = flow.pixels[2 * (31 * 64 + 37)];
+  expect(leftDeflect).toBeLessThan(0);
+  expect(rightDeflect).toBeGreaterThan(0);
+});

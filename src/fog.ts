@@ -3,7 +3,7 @@ import fogShader from "./fog.frag?raw";
 import toneShader from "./tone.glsl?raw";
 
 export function createFog(camera: THREE.PerspectiveCamera, time: THREE.IUniform<number>,
-  farEdge: THREE.IUniform<number>, defines: Record<string, string>) {
+  fogScale: THREE.IUniform<number>, defines: Record<string, string>) {
   // A repeatable noise volume, interpolated in all three axes by the GPU.
   const size = 32;
   const data = new Uint8Array(size ** 3);
@@ -22,7 +22,7 @@ export function createFog(camera: THREE.PerspectiveCamera, time: THREE.IUniform<
   const integral = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const geometry = new THREE.PlaneGeometry(2, 2);
   const volume = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { time, farEdge, volumeNoise: { value: noise } },
+    uniforms: { time, fogScale, volumeNoise: { value: noise } },
     depthTest: false,
     depthWrite: false,
     vertexShader: `
@@ -37,7 +37,7 @@ export function createFog(camera: THREE.PerspectiveCamera, time: THREE.IUniform<
   }));
   const front = { value: false };
   const layer = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { fogMap: { value: integral.texture }, front },
+    uniforms: { fogMap: { value: integral.texture }, front, time },
     defines,
     depthTest: false,
     depthWrite: false,
@@ -58,7 +58,7 @@ export function createFog(camera: THREE.PerspectiveCamera, time: THREE.IUniform<
         vec2 samplePair = front ? mist.rb : mist.ga;
         vec2 fog = samplePair * samplePair;
         float light = fog.y / max(fog.x, .0001);
-        vec3 color = vec3(.022, .019, .017) + vec3(.135, .085, .048) * light;
+        vec3 color = vec3(.011, .007, .005) + vec3(.31, .15, .056) * light;
         gl_FragColor = vec4(display(color), fog.x);
       }
     `,

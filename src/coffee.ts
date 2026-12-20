@@ -23,7 +23,6 @@ export function coffee(
   // floating point render targets. Without them, passes tone map directly.
   const hdr = !!(context.getExtension("EXT_color_buffer_float") ||
     context.getExtension("EXT_color_buffer_half_float"));
-  const post = hdr ? createPost() : null;
   const defines: Record<string, string> = hdr ? { LINEAR_OUTPUT: "" } : {};
   // The smooth coffee renders at an adaptive resolution and is scaled up.
   // Around the letters, a second pass sharpens their reflection and shadow,
@@ -44,17 +43,19 @@ export function coffee(
   let flow: ReturnType<typeof createFlow>;
   let current = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   let next = current.clone();
-  // Look down at the surface from 16 degrees above it.
-  const tilt = THREE.MathUtils.degToRad(74);
-  const horizon = .68; // Fraction of the layout height from the bottom.
-  const distance = 480;
+  // Place the camera at a cinematic distance so the true optical horizon
+  // (rd.z = 0) sits inside the frame just above the wordmark, while the
+  // waterline sits slightly below center to keep the wordmark balanced.
+  const horizon = .57; // True infinite horizon, fraction of height from bottom.
+  const waterline = .40; // Wordmark waterline, fraction of height from bottom.
+  const distance = 200;
   const extent = new THREE.Vector2();
   let unitsPerPixel = 1;
   const uniforms = {
     surfaceSize: { value: extent },
-    farEdge: { value: 1 },
+    fogScale: { value: 90 },
     cellSize: { value: 1 },
-    // Keep the simulation boundaries outside the visible area.
+    // Keep the simulation boundaries outside the active stirring area.
     visible: { value: .90 },
     velocity: { value: new THREE.DataTexture() },
     previousDye: { value: current.texture },
@@ -63,13 +64,16 @@ export function coffee(
     reset: { value: true },
     refreshSource: { value: true },
     wavesActive: { value: false },
+    maxWave: { value: 0 },
     heightMap: { value: new THREE.DataTexture() },
     aspect: { value: 1 },
     time: { value: 0 },
   };
+  const post = hdr ? createPost(uniforms.time) : null;
   const letters = createLettering(heading, uniforms, toneShader + sceneShader, defines);
   const blit = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms: { image: { value: surface.texture } },
+    defines,
     depthTest: false,
     depthWrite: false,
     vertexShader: `
@@ -83,13 +87,18 @@ export function coffee(
       uniform sampler2D image;
       varying vec2 coord;
       void main() {
-        gl_FragColor = texture2D(image, coord);
+        vec3 c = texture2D(image, coord).rgb;
+#ifndef LINEAR_OUTPUT
+        vec2 v = coord - .5;
+        c *= 1. - .20 * dot(v, v);
+#endif
+        gl_FragColor = vec4(c, 1.);
       }
     `,
   }));
   blit.frustumCulled = false;
   blitScene.add(blit);
-  const fog = createFog(camera, uniforms.time, uniforms.farEdge, defines);
+  const fog = createFog(camera, uniforms.time, uniforms.fogScale, defines);
   letterScene.add(letters.mesh);
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -97,15 +106,11 @@ export function coffee(
     depthTest: false,
     depthWrite: false,
     vertexShader: `
-      uniform sampler2D heightMap;
-      uniform float cellSize;
-      varying vec2 coord;
-      varying vec3 viewRay;
+      varying vec3 ray;
       void main() {
-        coord = uv;
-        vec3 surface = vec3(position.xy, cellSize * texture2D(heightMap, uv).r);
-        viewRay = surface - cameraPosition;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(surface, 1.);
+        gl_Position = vec4(position.xy, 0., 1.);
+        vec4 eye = inverse(projectionMatrix) * gl_Position;
+        ray = eye.xyz * mat3(viewMatrix);
       }
     `,
     fragmentShader: toneShader + sceneShader + fragmentShader,
@@ -124,9 +129,7 @@ export function coffee(
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dyeMaterial);
   quad.frustumCulled = false;
   dyeScene.add(quad);
-  let resting = new THREE.PlaneGeometry();
-  let rippling = new THREE.PlaneGeometry();
-  const plane = new THREE.Mesh(resting, material);
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   plane.frustumCulled = false;
   scene.add(plane);
 
@@ -147,6 +150,7 @@ export function coffee(
   let flowElapsed = 0;
   let nextSource = 0;
   let flowDirty = false;
+  let fogDirty = true;
 
   function wake() {
     if (!frame && !document.hidden && !context.isContextLost()) {
@@ -177,13 +181,18 @@ export function coffee(
     }
     if (remaining > 0) {
       elapsed += dt;
-      while (elapsed >= 1 / 135) {
+      while (elapsed >= 1 / 105) {
         waves.step();
-        elapsed -= 1 / 135;
+        elapsed -= 1 / 105;
       }
       remaining -= dt;
-      if (remaining <= 0) waves.surface.fill(0);
-      else waves.updateSurface();
+      if (remaining <= 0) {
+        waves.surface.fill(0);
+        uniforms.maxWave.value = 0;
+      } else {
+        const peak = waves.updateSurface();
+        uniforms.maxWave.value = Math.min(2.2, peak * 1.15) * uniforms.cellSize.value;
+      }
       uniforms.heightMap.value.needsUpdate = true;
     }
     uniforms.wavesActive.value = remaining > 0;
@@ -209,9 +218,10 @@ export function coffee(
       uniforms.dyeMap.value = current.texture;
       uniforms.reset.value = false;
     }
-    // When the height field is flat, two triangles give the same projection.
-    plane.geometry = remaining > 0 ? rippling : resting;
-    fog.integrate(renderer);
+    if (fogDirty || !motion.matches) {
+      fog.integrate(renderer);
+      fogDirty = false;
+    }
     renderer.setRenderTarget(surface);
     renderer.clear();
     renderer.render(scene, camera);
@@ -223,7 +233,10 @@ export function coffee(
         target.scissor.copy(band);
         target.scissorTest = true;
       } else {
-        renderer.setScissor(band.clone().divideScalar(pixelRatio));
+        renderer.setScissor(
+          band.x / pixelRatio, band.y / pixelRatio,
+          band.z / pixelRatio, band.w / pixelRatio,
+        );
         renderer.setScissorTest(true);
       }
       renderer.setRenderTarget(target);
@@ -260,8 +273,12 @@ export function coffee(
 
   function updateLetters() {
     if (!waves) return;
-    const strokes = letters.update(unitsPerPixel, extent, uniforms.heightMap.value.image.width);
-    waves.setWaterline(.5 + letters.mesh.position.y / extent.y, strokes);
+    const cols = uniforms.heightMap.value.image.width;
+    const strokes = letters.update(unitsPerPixel, extent, cols);
+    const depthRows = Math.max(1, Math.round(letters.mesh.scale.z / uniforms.cellSize.value));
+    const waterlineY = .5 + letters.mesh.position.y / extent.y;
+    waves.setWaterline(waterlineY, strokes, depthRows);
+    flow.setObstacles(waterlineY, strokes, Math.max(1, Math.round(depthRows / 2)), uniforms.visible.value);
     measureBand();
     wake();
   }
@@ -314,6 +331,7 @@ export function coffee(
       width: `${view.width}px`, height: `${view.height}px`,
     });
     const area = view.width * view.height;
+    if (area <= 0 || context.isContextLost()) return;
     pixelRatio = Math.min(devicePixelRatio * scale, Math.sqrt(8_300_000 / area));
     surfaceRatio = Math.min(pixelRatio, Math.sqrt(1_500_000 / area));
     slowFrames = 0;
@@ -322,6 +340,7 @@ export function coffee(
     post?.setSize(Math.round(view.width * pixelRatio), Math.round(view.height * pixelRatio));
     sizeSurface();
     fog.setSize(view.width * pixelRatio, view.height * pixelRatio);
+    fogDirty = true;
     letters.setPixelRatio(pixelRatio);
     camera.setViewOffset(w, h, view.left, view.top, view.width, view.height);
     camera.updateProjectionMatrix();
@@ -336,30 +355,33 @@ export function coffee(
     layout.set(w, h);
     unitsPerPixel = 180 / Math.max(w, h);
     const viewHeight = h * unitsPerPixel;
-    camera.position.set(0, -distance * Math.sin(tilt), distance * Math.cos(tilt));
-    camera.lookAt(0, 0, 0);
+    // Pitch the camera so rd.z = 0 (true infinity) sits at `horizon`, and
+    // choose camera height so the waterline (0,0,0) projects to `waterline`.
+    const pitch = Math.atan((horizon - .5) * viewHeight / distance);
+    const waterAngle = Math.atan((waterline - .5) * viewHeight / distance);
+    const camZ = distance * Math.tan(pitch - waterAngle);
+    const lookZ = camZ - distance * Math.tan(pitch);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0, -distance, camZ);
+    camera.lookAt(0, 0, lookZ);
     camera.aspect = w / h;
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(viewHeight / (2 * distance)));
     camera.updateMatrixWorld();
     fit();
 
-    // Intersect the sightlines at the horizon and bottom with the plane.
-    // Keep the simulation centered on the wordmark and cover both edges.
-    const groundY = (y: number) => y / (Math.cos(tilt) - y * Math.sin(tilt) / distance);
-    const far = groundY((horizon - .5) * viewHeight);
-    const near = groundY(-.5 * viewHeight);
-    uniforms.farEdge.value = far;
-    const farWidth = w * unitsPerPixel * (1 + far * Math.sin(tilt) / distance);
-    extent.set(farWidth, 2 * Math.max(far, -near)).multiplyScalar(1.05);
+    // Keep the interactive simulation patch crisp around the foreground and
+    // wordmark while the rendered coffee plane recedes to true infinity.
+    const bottomAngle = Math.atan(-.5 * viewHeight / distance);
+    const nearY = -distance + camZ / Math.tan(pitch - bottomAngle);
+    const simFar = Math.max(95, -nearY * 1.15);
+    const simWidth = w * unitsPerPixel * (1 + simFar / distance);
+    uniforms.fogScale.value = Math.max(85, simFar * .9);
+    extent.set(simWidth, 2 * Math.max(simFar, -nearY)).multiplyScalar(1.08);
     uniforms.aspect.value = extent.x / extent.y;
     const spacing = Math.max(extent.x, extent.y) / 192;
     uniforms.cellSize.value = spacing;
     const cols = Math.max(4, Math.round(extent.x / spacing));
     const rows = Math.max(4, Math.round(extent.y / spacing));
-    resting.dispose();
-    rippling.dispose();
-    resting = new THREE.PlaneGeometry(extent.x, extent.y);
-    rippling = new THREE.PlaneGeometry(extent.x, extent.y, Math.ceil(cols/2), Math.ceil(rows/2));
     const fw = Math.max(4, Math.round(cols/2));
     const fh = Math.max(4, Math.round(rows/2));
     flow = createFlow(fw, fh);
@@ -369,10 +391,12 @@ export function coffee(
     }
     uniforms.velocity.value.dispose();
     uniforms.velocity.value = velocity;
-    current.setSize(Math.ceil(cols*1.5), Math.ceil(rows*1.5));
+    current.setSize(Math.ceil(cols * 2), Math.ceil(rows * 2));
     next.setSize(current.width, current.height);
     elapsed = remaining = flowElapsed = 0;
+    uniforms.maxWave.value = 0;
     flowDirty = false;
+    fogDirty = true;
     uniforms.reset.value = true;
     waves = createWaves(cols, rows);
     waves.updateSurface();
@@ -390,15 +414,17 @@ export function coffee(
     const sy = 1 - ((1 - y) * layout.y - view.top) / view.height;
     const point = new THREE.Vector3(2*sx - 1, 2*sy - 1, .5).unproject(camera);
     const ray = point.sub(camera.position);
+    if (ray.z >= -1e-4) return null;
     ray.multiplyScalar(-camera.position.z / ray.z).add(camera.position);
     return new THREE.Vector2(.5 + ray.x / extent.x, .5 + ray.y / extent.y);
   }
 
   function stir(x: number, y: number, strength: number, dx = 0, dy = 0) {
     // Intersect the pointer rays with the resting coffee plane.
-    if (y > horizon) return false;
+    if (!waves || !flow || context.isContextLost() || y >= horizon - .005) return false;
     const end = project(x, y);
-    const start = project(x - dx, Math.min(horizon, y - dy));
+    if (!end || end.x < 0 || end.x > 1 || end.y < 0 || end.y > 1) return false;
+    const start = project(x - dx, Math.min(horizon - .01, y - dy)) ?? end;
     x = end.x;
     y = end.y;
     dx = x - start.x;
@@ -415,7 +441,7 @@ export function coffee(
       }
     }
     flowDirty = !motion.matches;
-    remaining = 6;
+    remaining = 7.5;
     wake();
     return true;
   }
@@ -432,6 +458,7 @@ export function coffee(
   document.addEventListener("visibilitychange", visibilityChanged);
   motion.addEventListener("change", wake);
   return {
+    horizon,
     stir,
     dispose() {
       document.fonts.removeEventListener("loadingdone", updateLetters);
@@ -454,8 +481,7 @@ export function coffee(
       blit.material.dispose();
       fog.dispose();
       dyeMaterial.dispose();
-      resting.dispose();
-      rippling.dispose();
+      plane.geometry.dispose();
       quad.geometry.dispose();
       material.dispose();
       renderer.dispose();

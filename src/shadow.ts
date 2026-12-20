@@ -38,7 +38,6 @@ export function createLettering(
       }
     `,
     fragmentShader: scene + `
-      uniform float cellSize;
       uniform bool supersample;
       varying vec3 world;
 
@@ -59,11 +58,27 @@ export function createLettering(
         }
         vec3 p = ro + rd * closestT;
         float alpha = hit ? 1. : clamp(1. - closest, 0., 1.);
-        // The coffee hides whatever is below its surface. Fade over the
-        // footprint so the waterline is as smooth as the silhouettes.
-        float water = wavesActive
-          ? cellSize * textureLod(heightMap, .5 + p.xy / surfaceSize, 0.).r : 0.;
-        alpha *= smoothstep(-.5, .5, (p.z - water) / (footprint * closestT));
+        // The coffee hides whatever is below its surface, including foreground
+        // wave crests that rise in front of the letter bases along the ray.
+        float pixelSize = footprint * closestT;
+        float water = wavesActive ? cellSize * waveHeight(p.xy) : 0.;
+        float clearance = p.z - water;
+        if (wavesActive && maxWave > .005 && p.z < maxWave && rd.z < -1e-4) {
+          float hBound = min(maxWave, ro.z * .8);
+          float tStart = max((hBound - ro.z) / rd.z, 1.);
+          if (closestT > tStart) {
+            float dt = (closestT - tStart) / 10.;
+            for (int i = 1; i < 10; i++) {
+              vec3 q = ro + rd * (tStart + dt * float(i));
+              vec2 quv = .5 + q.xy / surfaceSize;
+              float qedge = min(min(quv.x, 1. - quv.x), min(quv.y, 1. - quv.y));
+              float qsim = smoothstep(0., .12, qedge);
+              float qh = qsim > 0. ? cellSize * waveHeight(q.xy) * qsim : 0.;
+              clearance = min(clearance, q.z - qh);
+            }
+          }
+        }
+        alpha *= smoothstep(-.5, .5, clearance / pixelSize);
         return vec4(p, alpha);
       }
 
@@ -136,9 +151,9 @@ export function createLettering(
     const z = .47 * cap * unitsPerPixel;
     // A deep slab with crisp edges: just enough rounding to catch a line
     // of light along each edge.
-    const depth = .13 * cap * unitsPerPixel;
+    const depth = .155 * cap * unitsPerPixel;
     uniforms.letterDepth.value = depth;
-    uniforms.letterRadius.value = .06 * depth;
+    uniforms.letterRadius.value = .095 * depth;
     mesh.scale.set(size.x, size.y, depth);
     mesh.position.set(0, 0, z);
     center.copy(mesh.position);
@@ -164,6 +179,7 @@ export function createLettering(
       const col = Math.floor(cols / 2 + ((x + .5) / mask.width - .5) * cells);
       strokes[col] = 1;
     }
+    mask.width = mask.height = 0;
     return strokes;
   }
 
@@ -174,6 +190,7 @@ export function createLettering(
   }
 
   function dispose() {
+    mask.width = mask.height = 0;
     mesh.geometry.dispose();
     material.dispose();
     uniforms.letterField.value.dispose();

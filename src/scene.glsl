@@ -3,11 +3,12 @@
 uniform sampler2D heightMap, letterField;
 uniform vec2 letterSize, surfaceSize;
 uniform vec3 letterCenter;
-uniform float letterDepth, letterRadius;
+uniform float letterDepth, letterRadius, cellSize, maxWave;
 uniform bool wavesActive;
 
-// Light comes from just left of the viewer and above.
-const vec3 toLight = vec3(-.48, -1.12, 1.);
+// Light comes from left of the viewer and above, casting diagonal shadows
+// across the coffee behind the wordmark.
+const vec3 toLight = vec3(-.68, -1.05, .82);
 const vec3 lightColor = vec3(1., .78, .53);
 
 // Broad window light and a softer return on the opposite side.
@@ -24,25 +25,18 @@ float keyLight(vec3 ray) {
 
 // Radiance arriving from a direction, excluding the letters themselves.
 vec3 environment(vec3 ray) {
-  float fill = softbox(ray, vec2(.38, .61), vec2(.075, .24));
+  // Keep the right-side fill elevated so it catches letter bevels without
+  // creating a stray reflection spot in the lower-right foreground coffee.
+  float fill = softbox(ray, vec2(.44, .56), vec2(.08, .20)) * smoothstep(.36, .68, ray.z);
   // The far side of the room opens onto the black backdrop. Keep the
   // window highlights without washing out the coffee at grazing angles.
   float backdrop = smoothstep(.65, .95, ray.y);
   vec3 room = vec3(.05, .035, .024) * smoothstep(-.1, .4, ray.z);
   vec3 coffee = vec3(.016, .008, .004) * (1. - smoothstep(-.1, 0., ray.z));
-  return lightColor * (6. * keyLight(ray) + 1.25 * fill)
-    + room * mix(1., .24, backdrop) + coffee;
-}
-
-// Slope of the coffee from the simulated waves. Between stirs the surface
-// is still, so reflections are a clean mirror.
-vec2 surfaceSlope(vec2 xy) {
-  if (!wavesActive) return vec2(0.);
-  vec2 uv = .5 + xy / surfaceSize;
-  vec2 cell = 1. / vec2(textureSize(heightMap, 0));
-  return .5 * vec2(
-    textureLod(heightMap, uv + vec2(cell.x, 0.), 0.).r - textureLod(heightMap, uv - vec2(cell.x, 0.), 0.).r,
-    textureLod(heightMap, uv + vec2(0., cell.y), 0.).r - textureLod(heightMap, uv - vec2(0., cell.y), 0.).r);
+  // A high strip light makes a narrow rim along the glazed edges.
+  float rim = softbox(ray, vec2(-.18, .64), vec2(.58, .065));
+  return lightColor * (6. * keyLight(ray) + 1.25 * fill + 3.4 * rim)
+    + room * mix(1., .18, backdrop) + coffee;
 }
 
 // The wordmark outline as a distance field in world units on the xz plane.
@@ -50,6 +44,49 @@ float outline(vec2 xz) {
   vec2 uv = .5 + (xz - letterCenter.xz) / letterSize;
   vec2 inside = clamp(uv, 0., 1.);
   return textureLod(letterField, inside, 0.).r + length((uv - inside) * letterSize);
+}
+
+// Wave height at xy, keeping samples on the liquid side of the 2D solid
+// letter footprint so waves keep full amplitude against the walls without
+// bleeding across or sampling the zeroed interior of solid strokes.
+float waveHeight(vec2 xy) {
+  if (!wavesActive) return 0.;
+  vec2 uv = .5 + xy / surfaceSize;
+  float rows = float(textureSize(heightMap, 0).y);
+  float cellY = 1. / rows;
+  float cellWorldY = surfaceSize.y * cellY;
+  float midY = .5 * letterDepth;
+  float span = cellWorldY + midY;
+  float nearY = 1. - smoothstep(midY, span, abs(xy.y - midY));
+  if (nearY > 0.) {
+    float wallMask = smoothstep(.7, .0, outline(vec2(xy.x, 0.))) * nearY;
+    float baseRow = floor(.5 * rows + .5);
+    float depthRows = max(1., floor(letterDepth / cellWorldY + .5));
+    float frontRow = (baseRow - .5) * cellY;
+    float backRow = (baseRow + depthRows + .5) * cellY;
+    float clampedY = xy.y <= midY ? min(uv.y, frontRow) : max(uv.y, backRow);
+    uv.y = mix(uv.y, clampedY, wallMask);
+  }
+  return textureLod(heightMap, uv, 0.).r;
+}
+
+// Slope of the coffee from the simulated waves. Between stirs the surface
+// is still, so reflections are a clean mirror.
+vec2 surfaceSlope(vec2 xy) {
+  if (!wavesActive) return vec2(0.);
+  vec2 stepWorld = surfaceSize / vec2(textureSize(heightMap, 0));
+  float sx = .5 * (waveHeight(xy + vec2(stepWorld.x, 0.)) - waveHeight(xy - vec2(stepWorld.x, 0.)));
+  float midY = .5 * letterDepth;
+  float syCenter = .5 * (waveHeight(xy + vec2(0., stepWorld.y)) - waveHeight(xy - vec2(0., stepWorld.y)));
+  float wallMask = smoothstep(.7, .0, outline(vec2(xy.x, 0.)))
+    * (1. - smoothstep(midY, stepWorld.y + midY, abs(xy.y - midY)));
+  if (wallMask > 0.) {
+    float syOneSided = xy.y <= midY
+      ? waveHeight(xy) - waveHeight(xy - vec2(0., stepWorld.y))
+      : waveHeight(xy + vec2(0., stepWorld.y)) - waveHeight(xy);
+    return vec2(sx, mix(syCenter, syOneSided, wallMask));
+  }
+  return vec2(sx, syCenter);
 }
 
 // The outline extruded back from the front face, with rounded edges.
@@ -146,15 +183,20 @@ vec3 causticLight(vec3 p, vec3 n) {
 vec3 letterLight(vec3 p, vec3 rd, float shadow, float occlusion, bool detailed) {
   vec3 n = letterNormal(p);
   vec3 L = normalize(toLight);
-  float above = p.z / letterSize.y;
+  // Waves dynamically wet the porcelain as crests lap up the letter faces.
+  float water = wavesActive ? max(cellSize * waveHeight(p.xy), 0.) : 0.;
+  float above = (p.z - water) / letterSize.y;
   // The coffee wets the base, darkening it and making it glossier.
   float wet = 1. - smoothstep(.0, .03, above);
-  vec3 albedo = vec3(.88, .83, .76) * (1. - .5 * wet);
+  vec3 albedo = mix(vec3(.74, .52, .32), vec3(.99, .95, .87), smoothstep(-.04, .30, above));
+  albedo *= 1. - .36 * wet;
   // Light from the coffee below fades with height and faces downward.
-  float near = exp(-max(above, 0.) * 9.);
-  vec3 irradiance = vec3(1., .86, .7) * 1.02 * max(0., dot(n, L)) * shadow
-    + vec3(.6, .58, .56) * (.34 + .3 * max(n.z, 0.) + .06 * n.x) * occlusion
-    + vec3(.34, .18, .09) * near * (.65 - .35 * n.z) * occlusion;
+  float near = exp(-max(above, 0.) * 8.5);
+  vec3 irradiance = vec3(1., .86, .7) * 1.04 * max(0., dot(n, L)) * shadow
+    + vec3(.58, .55, .52) * (.32 + .32 * max(n.z, 0.) + .07 * n.x) * occlusion
+    + vec3(.42, .20, .08) * near * (.65 - .35 * n.z) * occlusion;
+  // Light skims the upper edges from the far side of the coffee.
+  irradiance += vec3(1., .68, .36) * .95 * max(0., dot(n, normalize(vec3(-.45, 1., .5))));
   if (detailed) irradiance += causticLight(p, n) * occlusion;
   // Clear glaze over the body.
   float cosine = max(0., dot(n, -rd));

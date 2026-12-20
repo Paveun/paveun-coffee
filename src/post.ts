@@ -11,7 +11,7 @@ const vertexShader = `
 
 // Linear HDR frame, bloom from its highlights, then tone mapping. The bloom
 // is a chain of half-size blurs added back up, wide and soft but cheap.
-export function createPost() {
+export function createPost(time: THREE.IUniform<number>) {
   const options = { type: THREE.HalfFloatType, depthBuffer: false };
   const frame = new THREE.WebGLRenderTarget(1, 1, options);
   const levels: THREE.WebGLRenderTarget[] = [];
@@ -46,7 +46,7 @@ export function createPost() {
     void main() {
       vec3 c = min(box(), 16.);
       // Only highlights brighter than the ivory itself glow, so edges stay crisp.
-      const float threshold = 1.15, knee = .3;
+      const float threshold = 1.08, knee = .35;
       float bright = max(c.r, max(c.g, c.b));
       float soft = clamp(bright - threshold + knee, 0., 2. * knee);
       soft = soft * soft / (4. * knee + 1e-4);
@@ -66,10 +66,12 @@ export function createPost() {
     uniform float strength;
     varying vec2 coord;
     void main() {
-      vec3 c = texture2D(frame, coord).rgb + strength * texture2D(source, coord).rgb;
+      vec2 v = coord - .5;
+      float vignette = 1. - .34 * dot(v, v);
+      vec3 c = (texture2D(frame, coord).rgb + strength * texture2D(source, coord).rgb) * vignette;
       gl_FragColor = vec4(tonemap(c), 1.);
     }
-  `, { frame: { value: frame.texture }, strength });
+  `, { frame: { value: frame.texture }, strength, time });
 
   function setSize(width: number, height: number) {
     if (frame.width === width && frame.height === height && levels.length) return;
@@ -83,27 +85,26 @@ export function createPost() {
       levels.push(new THREE.WebGLRenderTarget(w, h, options));
     }
     // Each level adds its share, so keep the total the same at any size.
-    strength.value = .6 / Math.max(1, levels.length);
+    strength.value = .68 / Math.max(1, levels.length);
   }
 
-  function pass(material: THREE.ShaderMaterial, input: THREE.Texture, size: THREE.Vector2,
+  function pass(material: THREE.ShaderMaterial, input: THREE.WebGLRenderTarget,
     renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | null) {
     quad.material = material;
-    source.value = input;
-    texel.value.set(1 / size.x, 1 / size.y);
+    source.value = input.texture;
+    texel.value.set(1 / input.width, 1 / input.height);
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
   }
 
   function render(renderer: THREE.WebGLRenderer) {
-    const size = (t: THREE.WebGLRenderTarget) => new THREE.Vector2(t.width, t.height);
     if (levels.length) {
-      pass(prefilter, frame.texture, size(frame), renderer, levels[0]);
+      pass(prefilter, frame, renderer, levels[0]);
       for (let i = 1; i < levels.length; i++) {
-        pass(downsample, levels[i - 1].texture, size(levels[i - 1]), renderer, levels[i]);
+        pass(downsample, levels[i - 1], renderer, levels[i]);
       }
       for (let i = levels.length - 1; i > 0; i--) {
-        pass(upsample, levels[i].texture, size(levels[i]), renderer, levels[i - 1]);
+        pass(upsample, levels[i], renderer, levels[i - 1]);
       }
     }
     quad.material = composite;
