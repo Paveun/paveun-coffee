@@ -88,5 +88,5 @@ void main() {
 
   // Let the distant coffee recede into the black background.
   float fade = smoothstep(.16, 1., point.y / farEdge);
-  gl_FragColor = vec4(display(radiance * (1. - .96 * fade)), 1.);
+  gl_FragColor = vec4(display(radiance * (1. - fade)), 1.);
 }

@@ -1,3 +1,4 @@
+import { createFog } from "./fog";
 import dyeShader from "./dye.frag?raw";
 import { createLettering } from "./shadow";
 import { createFlow } from "./flow";
@@ -88,6 +89,7 @@ export function coffee(
   }));
   blit.frustumCulled = false;
   blitScene.add(blit);
+  const fog = createFog(camera, uniforms.time, uniforms.farEdge, defines);
   letterScene.add(letters.mesh);
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -209,6 +211,7 @@ export function coffee(
     }
     // When the height field is flat, two triangles give the same projection.
     plane.geometry = remaining > 0 ? rippling : resting;
+    fog.integrate(renderer);
     renderer.setRenderTarget(surface);
     renderer.clear();
     renderer.render(scene, camera);
@@ -229,7 +232,9 @@ export function coffee(
       renderer.setScissorTest(false);
       renderer.setRenderTarget(target);
     }
+    fog.renderLayer(renderer, false);
     renderer.render(letterScene, camera);
+    fog.renderLayer(renderer, true);
     post?.render(renderer);
     if (!ready && !context.isContextLost()) {
       ready = true;
@@ -316,6 +321,7 @@ export function coffee(
     renderer.setSize(view.width, view.height, false);
     post?.setSize(Math.round(view.width * pixelRatio), Math.round(view.height * pixelRatio));
     sizeSurface();
+    fog.setSize(view.width * pixelRatio, view.height * pixelRatio);
     letters.setPixelRatio(pixelRatio);
     camera.setViewOffset(w, h, view.left, view.top, view.width, view.height);
     camera.updateProjectionMatrix();
@@ -446,6 +452,7 @@ export function coffee(
       post?.dispose();
       blit.geometry.dispose();
       blit.material.dispose();
+      fog.dispose();
       dyeMaterial.dispose();
       resting.dispose();
       rippling.dispose();
