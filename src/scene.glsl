@@ -32,8 +32,8 @@ vec3 environment(vec3 ray) {
   vec3 coffee = vec3(.016, .008, .004) * (1. - smoothstep(-.1, 0., ray.z));
   // A high strip light makes a narrow rim along the glazed edges.
   float rim = softbox(ray, vec2(-.18, .64), vec2(.58, .065));
-  return lightColor * (6. * keyLight(ray) + 1.25 * fill + 3. * rim)
-    + room * mix(1., .24, backdrop) + coffee;
+  return lightColor * (6. * keyLight(ray) + 1.25 * fill + 3.4 * rim)
+    + room * mix(1., .18, backdrop) + coffee;
 }
 
 // Slope of the coffee from the simulated waves. Between stirs the surface
@@ -151,15 +151,15 @@ vec3 letterLight(vec3 p, vec3 rd, float shadow, float occlusion, bool detailed) 
   float above = p.z / letterSize.y;
   // The coffee wets the base, darkening it and making it glossier.
   float wet = 1. - smoothstep(.0, .03, above);
-  vec3 albedo = mix(vec3(.75, .54, .34), vec3(.98, .93, .84), smoothstep(-.04, .30, above));
-  albedo *= 1. - .55 * wet;
+  vec3 albedo = mix(vec3(.72, .48, .28), vec3(.99, .95, .87), smoothstep(-.04, .32, above));
+  albedo *= 1. - .58 * wet;
   // Light from the coffee below fades with height and faces downward.
-  float near = exp(-max(above, 0.) * 9.);
-  vec3 irradiance = vec3(1., .86, .7) * 1.02 * max(0., dot(n, L)) * shadow
-    + vec3(.6, .58, .56) * (.34 + .3 * max(n.z, 0.) + .06 * n.x) * occlusion
-    + vec3(.34, .18, .09) * near * (.65 - .35 * n.z) * occlusion;
+  float near = exp(-max(above, 0.) * 8.5);
+  vec3 irradiance = vec3(1., .86, .7) * 1.04 * max(0., dot(n, L)) * shadow
+    + vec3(.58, .55, .52) * (.32 + .32 * max(n.z, 0.) + .07 * n.x) * occlusion
+    + vec3(.42, .20, .08) * near * (.65 - .35 * n.z) * occlusion;
   // Light skims the upper edges from the far side of the coffee.
-  irradiance += vec3(1., .64, .32) * .85 * max(0., dot(n, normalize(vec3(-.45, 1., .5))));
+  irradiance += vec3(1., .68, .36) * .95 * max(0., dot(n, normalize(vec3(-.45, 1., .5))));
   if (detailed) irradiance += causticLight(p, n) * occlusion;
   // Clear glaze over the body.
   float cosine = max(0., dot(n, -rd));

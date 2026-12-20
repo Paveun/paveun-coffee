@@ -8,8 +8,8 @@
 
 body {
   margin: 0;
-  background: #210a04;
-  color: #e8d8c8;
+  background: #0a0402;
+  color: #ebd9c4;
 }
 
 main {
@@ -18,8 +18,8 @@ main {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(ellipse at 24% 42%, #a8532060, transparent 48%),
-    linear-gradient(#060302 15%, #331507 50%, #100503);
+    radial-gradient(ellipse 46% 32% at 28% 52%, #9a471848, transparent 70%),
+    linear-gradient(#040201 38%, #261006 58%, #0e0502 100%);
   user-select: none;
 }
 
@@ -49,21 +49,26 @@ button {
   -webkit-tap-highlight-color: transparent;
   cursor: pointer;
   touch-action: pinch-zoom;
-  color: inherit;
-  font: 500 11px system-ui, sans-serif;
-  letter-spacing: .18em;
+  color: #ebd9c4c2;
+  font: 500 10.5px system-ui, sans-serif;
+  letter-spacing: .22em;
   text-transform: uppercase;
   display: grid;
   align-content: end;
-  padding-bottom: max(5vh, env(safe-area-inset-bottom));
-  text-shadow: 0 1px 5px #170701;
+  padding-bottom: max(4.5vh, env(safe-area-inset-bottom));
+  text-shadow: 0 1px 8px #0c0401;
+  transition: color .3s;
+}
+
+button:hover {
+  color: #f4e6d4;
 }
 
 button::before {
   content: "";
   position: absolute;
-  inset: 82% 0 0;
-  background: linear-gradient(transparent, #16080275);
+  inset: 80% 0 0;
+  background: linear-gradient(transparent, #09030188);
 }
 
 button span {
@@ -92,7 +97,7 @@ button.stirred::before, .hidden {
 
 @media (pointer: coarse) {
   button span { font-size: 0; }
-  button span::after { content: "Tap to stir"; font-size: 11px; }
+  button span::after { content: "Tap to stir"; font-size: 10.5px; }
 }
 
 /* Match the camera and front face in coffee.ts and shadow.ts. Rotate
@@ -101,7 +106,7 @@ h1 span {
   display: block;
   color: #efe2cc;
   text-box: trim-both cap alphabetic;
-  transform: perspective(266.67vmax) rotateX(-16deg) translateY(-.47cap);
+  transform: perspective(266.67vmax) rotateX(-13deg) translateY(-.47cap);
 }
 
 canvas {

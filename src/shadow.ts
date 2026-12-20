@@ -136,7 +136,7 @@ export function createLettering(
     const z = .47 * cap * unitsPerPixel;
     // A deep slab with crisp edges: just enough rounding to catch a line
     // of light along each edge.
-    const depth = .13 * cap * unitsPerPixel;
+    const depth = .145 * cap * unitsPerPixel;
     uniforms.letterDepth.value = depth;
     uniforms.letterRadius.value = .095 * depth;
     mesh.scale.set(size.x, size.y, depth);

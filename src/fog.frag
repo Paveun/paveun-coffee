@@ -4,40 +4,40 @@ varying vec3 ray;
 
 // Return extinction and the light scattered toward the camera.
 vec2 mistSample(vec3 p) {
-  float distant = smoothstep(.24, .95, p.y);
-  // Air moves across the wordmark and toward the viewer. Faster eddies
-  // roll through the low bank, lifting wisps from the coffee.
-  vec3 scale = vec3(4.5, 5., 16.);
-  vec3 q = p * scale - time * vec3(.055, -.10, .035);
-  q.x -= .38 * sin(4. * p.y + 9. * p.z - .28 * time);
+  float distant = smoothstep(.18, .95, p.y);
+  // Air moves across the wordmark and toward the viewer. Gentle eddies
+  // lift translucent wisps of steam off the hot coffee.
+  vec3 scale = vec3(2.8, 3.2, 9.5);
+  vec3 q = p * scale - time * vec3(.048, -.085, .038);
+  q.x -= .32 * sin(3.2 * p.y + 7.5 * p.z - .26 * time);
   float bank = texture(volumeNoise, q / 32.).r;
-  vec3 warped = q + vec3(0., 0., 2.4 * (bank - .5));
-  float curl = texture(volumeNoise, (2.3 * warped + vec3(.04 * time, 3., 7.)) / 32.).r;
-  float detail = texture(volumeNoise, (5.1 * warped + curl) / 32.).r;
-  float density = smoothstep(.36, .73, .5 * bank + .34 * curl + .16 * detail);
+  vec3 warped = q + vec3(0., 0., 2.1 * (bank - .5));
+  float curl = texture(volumeNoise, (2.2 * warped + vec3(.035 * time, 3., 7.)) / 32.).r;
+  float detail = texture(volumeNoise, (4.8 * warped + curl) / 32.).r;
+  float density = smoothstep(.42, .78, .5 * bank + .34 * curl + .16 * detail);
 
-  // Lift separate folds off the surface, leaving pockets of clear air.
-  float lift = smoothstep(.28, .85, bank) * (.045 + .11 * distant);
-  float height = (p.z - lift) / (.095 + .055 * distant);
-  float edges = smoothstep(-.48, -.24, p.y) * (1. - smoothstep(1., 1.4, p.y));
-  float extinction = density * edges * exp(-3. * height * height) * (1.68 + .36 * distant);
+  // Lift separate wisps off the surface, leaving clear dark air above.
+  float lift = smoothstep(.28, .86, bank) * (.045 + .14 * distant);
+  float height = (p.z - lift) / (.095 + .075 * distant);
+  float edges = smoothstep(-.55, -.16, p.y) * (1. - smoothstep(.85, 1.38, p.y));
+  float extinction = density * edges * exp(-3.1 * height * height) * (.92 + .34 * distant);
 
-  // Probe toward the key light. Exposed ridges catch warm light while
-  // denser folds shade the air behind them.
-  vec3 lightStep = .055 * normalize(vec3(-.48, -1.12, 1.));
+  // Probe toward the key light. Exposed ridges catch warm amber light while
+  // denser folds softly shade the vapor behind them.
+  vec3 lightStep = .065 * normalize(vec3(-.48, -1.12, 1.));
   float cover = texture(volumeNoise, (q + lightStep * scale) / 32.).r;
-  float exposure = smoothstep(-.25, .32, bank - cover + .12 * height);
-  // A pool of amber light at the far left breaks through the vapor.
-  vec2 offset = (p.xy - vec2(-.54, .83)) * vec2(1.9, 2.8);
+  float exposure = smoothstep(-.24, .34, bank - cover + .14 * height);
+  // A soft pool of warm amber backlight breaks through the steam behind-left.
+  vec2 offset = (p.xy - vec2(-.56, .74)) * vec2(1.05, 1.85);
   float glow = exp(-dot(offset, offset));
-  return vec2(extinction, .06 + (.44 + 8.5 * glow) * exposure * exposure);
+  return vec2(extinction, .11 + (.58 + 7.5 * glow) * exposure * exposure);
 }
 
 void main() {
   // March in world space, scaled so the far edge of the coffee is at y=1.
   vec3 origin = cameraPosition / farEdge;
   vec3 rd = normalize(ray);
-  float start = max((-.48 - origin.y) / rd.y, (.32 - origin.z) / rd.z);
+  float start = max((-.55 - origin.y) / rd.y, (.42 - origin.z) / rd.z);
   float end = min((1.4 - origin.y) / rd.y, -origin.z / rd.z);
   vec2 alpha = vec2(0.), light = vec2(0.);
   if (end > start) {

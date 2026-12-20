@@ -72,10 +72,10 @@
       }}
     >
       <span class:hidden={hinted}>
-        <svg aria-hidden="true" width="48" height="18" fill="none" stroke="currentColor">
-          <circle cx="24" cy="9" r="1" fill="currentColor" />
-          <ellipse cx="24" cy="9" rx="13" ry="4" />
-          <ellipse cx="24" cy="9" rx="22" ry="7" opacity=".6" />
+        <svg aria-hidden="true" width="56" height="16" fill="none" stroke="currentColor" stroke-width=".9">
+          <circle cx="28" cy="8" r="1.1" fill="currentColor" stroke="none" />
+          <ellipse cx="28" cy="8" rx="15" ry="3.5" />
+          <ellipse cx="28" cy="8" rx="26" ry="6" opacity=".55" />
         </svg>
         Click to stir
       </span>

@@ -17,13 +17,13 @@ void main() {
   // tilts the surface toward the viewer, hiding the reflection of the letters
   // just above the waterline. It fades out smoothly, so it never ends in an edge.
   float wall = letterDistance(vec3(point.xy, 0.));
-  const float reach = .08;
+  const float reach = .095;
   if (wall < 4. * reach) {
     float e = .05;
     vec2 away = vec2(letterDistance(vec3(point.x + e, point.y, 0.)) - letterDistance(vec3(point.x - e, point.y, 0.)),
                      letterDistance(vec3(point.x, point.y + e, 0.)) - letterDistance(vec3(point.x, point.y - e, 0.))) / (2. * e);
     float rise = exp(-max(wall, 0.) / reach) * smoothstep(4. * reach, 2. * reach, wall);
-    slope -= .6 * rise * away;
+    slope -= .75 * rise * away;
   }
   vec3 normal = normalize(vec3(-slope, 1.));
   vec3 incident = normalize(viewRay);
@@ -31,11 +31,12 @@ void main() {
   vec2 uv = .5 + visible * (coord - .5);
   float dye = dot(texture2D(dyeMap, uv).rg, vec2(1., 1./255.));
   // Crests concentrate the lighter surface layer. Troughs expose dark coffee.
-  dye += .092 * height / sqrt(1. + height*height);
-  vec3 color = mix(vec3(.056,.024,.013), vec3(.29,.16,.085), smoothstep(.35,.55,dye));
-  float cream = smoothstep(.49,.66,dye);
-  color = mix(color, vec3(.68,.49,.32), cream);
-  color *= .76 + .24*smoothstep(.1,.48,length(coord-.5));
+  dye += .105 * height / sqrt(1. + height*height);
+  vec3 color = mix(vec3(.028,.011,.005), vec3(.25,.12,.048), smoothstep(.40,.59,dye));
+  float cream = smoothstep(.53,.71,dye);
+  color = mix(color, vec3(.70,.46,.24), cream);
+  // Subtle studio light pool centered slightly left of the wordmark.
+  color *= 1. - .20 * smoothstep(.22, .68, length((coord - vec2(.46, .52)) * vec2(1.05, 1.25)));
 
   // Schlick reflectance rises as the surface turns away from the viewer.
   const float ior = 1.333;
@@ -67,9 +68,9 @@ void main() {
   vec3 body = color * color * shading * (1. + .85*concentration) * mix(.3, 1., occlusion);
   vec3 sky = environment(reflected) - lightColor * 6. * key * (1. - lit);
   // The low backlight glances off ripple crests behind the wordmark.
-  vec2 glint = (reflected.xz - vec2(-.107, .248)) / vec2(.053, .015);
-  float shine = exp(-dot(glint, glint)) + .09 * exp(-.12 * dot(glint, glint));
-  sky += vec3(1.65, .77, .28) * shine;
+  vec2 glint = (reflected.xz - vec2(-.115, .202)) / vec2(.062, .016);
+  float shine = exp(-dot(glint, glint)) + .11 * exp(-.12 * dot(glint, glint));
+  sky += vec3(1.75, .82, .30) * shine;
   vec3 radiance = mix(body, sky * mix(.5, 1., occlusion), fresnel);
 
   // A short, attenuated view through the coffee reveals the submerged letters.
@@ -84,15 +85,16 @@ void main() {
   }
 
   // The reflected letters, rendered with the same material. The glossy
-  // coffee reflects a little more than bare water would.
+  // coffee reflects a little more than bare water would, with a warm tint.
   float travel = traceLetters(point, reflected, 1e4);
   if (travel >= 0.) {
-    vec3 mirrored = letterShade(point + reflected * travel, reflected, false);
-    float clarity = exp(-travel * .032) * (1. - .28 * cream);
-    radiance = mix(radiance, mirrored, min(1., fresnel + .22) * clarity);
+    vec3 mirrored = letterShade(point + reflected * travel, reflected, false) * vec3(1., .86, .70);
+    float clarity = exp(-travel * .058) * (1. - .34 * cream);
+    radiance = mix(radiance, mirrored, min(1., fresnel + .34) * clarity);
   }
 
-  // Let the distant coffee recede into the black background.
-  float fade = smoothstep(.16, 1., point.y / farEdge);
+  // Let the distant coffee recede smoothly into the dark horizon.
+  float fade = smoothstep(.14, .97, point.y / farEdge);
+  fade = fade * (1.25 - .25 * fade);
   gl_FragColor = vec4(display(radiance * (1. - fade)), 1.);
 }

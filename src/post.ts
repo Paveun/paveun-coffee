@@ -46,7 +46,7 @@ export function createPost() {
     void main() {
       vec3 c = min(box(), 16.);
       // Only highlights brighter than the ivory itself glow, so edges stay crisp.
-      const float threshold = 1.15, knee = .3;
+      const float threshold = 1.08, knee = .35;
       float bright = max(c.r, max(c.g, c.b));
       float soft = clamp(bright - threshold + knee, 0., 2. * knee);
       soft = soft * soft / (4. * knee + 1e-4);
@@ -66,7 +66,9 @@ export function createPost() {
     uniform float strength;
     varying vec2 coord;
     void main() {
-      vec3 c = texture2D(frame, coord).rgb + strength * texture2D(source, coord).rgb;
+      vec2 v = coord - .5;
+      float vignette = 1. - .34 * dot(v, v);
+      vec3 c = (texture2D(frame, coord).rgb + strength * texture2D(source, coord).rgb) * vignette;
       gl_FragColor = vec4(tonemap(c), 1.);
     }
   `, { frame: { value: frame.texture }, strength });
@@ -83,7 +85,7 @@ export function createPost() {
       levels.push(new THREE.WebGLRenderTarget(w, h, options));
     }
     // Each level adds its share, so keep the total the same at any size.
-    strength.value = .6 / Math.max(1, levels.length);
+    strength.value = .68 / Math.max(1, levels.length);
   }
 
   function pass(material: THREE.ShaderMaterial, input: THREE.Texture, size: THREE.Vector2,

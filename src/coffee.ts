@@ -44,9 +44,10 @@ export function coffee(
   let flow: ReturnType<typeof createFlow>;
   let current = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   let next = current.clone();
-  // Look down at the surface from 16 degrees above it.
-  const tilt = THREE.MathUtils.degToRad(74);
-  const horizon = .68; // Fraction of the layout height from the bottom.
+  // Look across the surface from 13 degrees above it so the wordmark rises
+  // above the distant horizon into the dark sky.
+  const tilt = THREE.MathUtils.degToRad(77);
+  const horizon = .585; // Fraction of the layout height from the bottom.
   const distance = 480;
   const extent = new THREE.Vector2();
   let unitsPerPixel = 1;

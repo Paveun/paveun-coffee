@@ -29,11 +29,11 @@ float fbm(vec2 p) {
 }
 
 float sourceAt(vec2 coord) {
-  vec2 p = (coord-.5)*vec2(max(aspect,1.), max(1./aspect,1.)) + vec2(1.6, 3.2);
+  vec2 p = (coord-.5)*vec2(max(aspect,1.), max(1./aspect,1.))*2.05 + vec2(1.6, 3.2);
   vec2 t = time * vec2(.022,-.017);
   vec2 q = vec2(fbm(p+t), fbm(p+1.-t));
-  vec2 r = vec2(fbm(p+q+vec2(1.7,9.2)-t), fbm(p+q+vec2(8.3,2.8)+t));
-  return .48*r.x + .52*fbm(p+r);
+  vec2 r = vec2(fbm(p+1.35*q+vec2(1.7,9.2)-t), fbm(p+1.35*q+vec2(8.3,2.8)+t));
+  return .45*r.x + .55*fbm(p+1.45*r);
 }
 
 void main() {
