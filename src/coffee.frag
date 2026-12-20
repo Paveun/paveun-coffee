@@ -167,17 +167,17 @@ void main() {
   float aoBlend = smoothstep(1.5 * letterDepth, .15 * letterDepth, wall);
   float occlusion = aoBlend > 0. ? mix(1., letterOcclusion(point, waveNormal), aoBlend * .65) : 1.;
   float shading = .12 + 1.95 * max(0., dot(normal, L)) * lit;
-  vec3 body = color * color * shading * (1. + .85 * concentration) * mix(.58, 1., occlusion);
+  vec3 body = color * color * shading * (1. + .85 * concentration * lit) * mix(.58, 1., occlusion);
   vec3 sky = environment(reflected) - lightColor * 6. * key * (1. - lit);
-  // The low backlight softly warms the calm surface and ignites on ripple crests.
+  // The low backlight softly warms the calm surface and ignites continuously on ripple slopes.
   vec2 glint = (reflected.xz - vec2(-.14, .082)) / vec2(.072, .016);
   float shine = exp(-dot(glint, glint)) + .08 * exp(-.14 * dot(glint, glint));
-  float rippleBoost = wavesActive ? mix(.85, 1.85, clamp(length(slope) * 4.5, 0., 1.)) : .72;
-  sky += vec3(1.55, .72, .26) * shine * rippleBoost * mix(.12, 1., lit);
+  float rippleBoost = mix(.72, 1.85, clamp(length(slope) * 4.5, 0., 1.));
+  sky += vec3(1.55, .72, .26) * shine * rippleBoost * mix(.08, 1., lit);
   // Subtle warm atmospheric sheen right along the true horizon line.
   float horizonBand = exp(-pow(max(reflected.z, 0.) / .038, 2.));
   sky += vec3(.014, .0062, .0026) * horizonBand * (.35 + 1.2 * leftWarmth);
-  vec3 radiance = mix(body, sky * mix(.42, 1., lit) * mix(.76, 1., occlusion), fresnel);
+  vec3 radiance = mix(body, sky * mix(.26, 1., lit) * mix(.76, 1., occlusion), fresnel);
 
   // A short, attenuated view through the coffee reveals the submerged letters.
   if (dist < 420.) {

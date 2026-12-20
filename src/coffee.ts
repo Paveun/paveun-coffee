@@ -151,8 +151,6 @@ export function coffee(
   let nextSource = 0;
   let flowDirty = false;
   let fogDirty = true;
-  let introTimer = 0;
-  let introPlayed = false;
 
   function wake() {
     if (!frame && !document.hidden && !context.isContextLost()) {
@@ -254,27 +252,12 @@ export function coffee(
     if (!ready && !context.isContextLost()) {
       ready = true;
       setReady(true);
-      // One gentle opening drop after fade-in reveals the live liquid surface.
-      if (!introPlayed && !motion.matches) {
-        introPlayed = true;
-        introTimer = window.setTimeout(() => {
-          introTimer = 0;
-          if (!waves || context.isContextLost() || document.hidden || motion.matches) return;
-          const p = project(.36, .27);
-          if (!p || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return;
-          waves.disturb(p.x, p.y, .9);
-          remaining = Math.max(remaining, 5);
-          wake();
-        }, 750);
-      }
     }
     if (!motion.matches || remaining > 0) frame = requestAnimationFrame(draw);
   }
 
   function contextLost(event: Event) {
     event.preventDefault();
-    clearTimeout(introTimer);
-    introTimer = 0;
     cancelAnimationFrame(frame);
     frame = 0;
     ready = false;
@@ -439,9 +422,6 @@ export function coffee(
   function stir(x: number, y: number, strength: number, dx = 0, dy = 0) {
     // Intersect the pointer rays with the resting coffee plane.
     if (!waves || !flow || context.isContextLost() || y >= horizon - .005) return false;
-    clearTimeout(introTimer);
-    introTimer = 0;
-    introPlayed = true;
     const end = project(x, y);
     if (!end || end.x < 0 || end.x > 1 || end.y < 0 || end.y > 1) return false;
     const start = project(x - dx, Math.min(horizon - .01, y - dy)) ?? end;
@@ -481,8 +461,6 @@ export function coffee(
     horizon,
     stir,
     dispose() {
-      clearTimeout(introTimer);
-      introTimer = 0;
       document.fonts.removeEventListener("loadingdone", updateLetters);
       canvas.removeEventListener("webglcontextlost", contextLost);
       canvas.removeEventListener("webglcontextrestored", resize);
