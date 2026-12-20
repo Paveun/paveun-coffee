@@ -3,11 +3,12 @@
 uniform sampler2D heightMap, letterField;
 uniform vec2 letterSize, surfaceSize;
 uniform vec3 letterCenter;
-uniform float letterDepth, letterRadius, cellSize;
+uniform float letterDepth, letterRadius, cellSize, maxWave;
 uniform bool wavesActive;
 
-// Light comes from just left of the viewer and above.
-const vec3 toLight = vec3(-.48, -1.12, 1.);
+// Light comes from left of the viewer and above, casting diagonal shadows
+// across the coffee behind the wordmark.
+const vec3 toLight = vec3(-.68, -1.05, .82);
 const vec3 lightColor = vec3(1., .78, .53);
 
 // Broad window light and a softer return on the opposite side.

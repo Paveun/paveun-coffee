@@ -122,11 +122,16 @@ export function createWaves(width: number, height: number) {
   }
 
   function updateSurface() {
+    let peak = 0;
     for (let i = 0; i < size; i++) {
-      surface[2*i] = DataUtils.toHalfFloat(-5 * rate[i]);
+      const h = -5 * rate[i];
+      const absH = h < 0 ? -h : h;
+      if (absH > peak) peak = absH;
+      surface[2*i] = DataUtils.toHalfFloat(h);
       surface[2*i+1] = DataUtils.toHalfFloat(integrated[i]);
       integrated[i] = 0;
     }
+    return peak;
   }
 
   return { setWaterline, surface, disturb, step, updateSurface };

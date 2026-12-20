@@ -64,6 +64,7 @@ export function coffee(
     reset: { value: true },
     refreshSource: { value: true },
     wavesActive: { value: false },
+    maxWave: { value: 0 },
     heightMap: { value: new THREE.DataTexture() },
     aspect: { value: 1 },
     time: { value: 0 },
@@ -72,6 +73,7 @@ export function coffee(
   const letters = createLettering(heading, uniforms, toneShader + sceneShader, defines);
   const blit = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms: { image: { value: surface.texture } },
+    defines,
     depthTest: false,
     depthWrite: false,
     vertexShader: `
@@ -85,7 +87,12 @@ export function coffee(
       uniform sampler2D image;
       varying vec2 coord;
       void main() {
-        gl_FragColor = vec4(texture2D(image, coord).rgb, 1.);
+        vec3 c = texture2D(image, coord).rgb;
+#ifndef LINEAR_OUTPUT
+        vec2 v = coord - .5;
+        c *= 1. - .20 * dot(v, v);
+#endif
+        gl_FragColor = vec4(c, 1.);
       }
     `,
   }));
@@ -143,6 +150,7 @@ export function coffee(
   let flowElapsed = 0;
   let nextSource = 0;
   let flowDirty = false;
+  let fogDirty = true;
   let introTimer = 0;
   let introPlayed = false;
 
@@ -180,8 +188,13 @@ export function coffee(
         elapsed -= 1 / 135;
       }
       remaining -= dt;
-      if (remaining <= 0) waves.surface.fill(0);
-      else waves.updateSurface();
+      if (remaining <= 0) {
+        waves.surface.fill(0);
+        uniforms.maxWave.value = 0;
+      } else {
+        const peak = waves.updateSurface();
+        uniforms.maxWave.value = Math.min(2.2, peak * 1.15) * uniforms.cellSize.value;
+      }
       uniforms.heightMap.value.needsUpdate = true;
     }
     uniforms.wavesActive.value = remaining > 0;
@@ -207,7 +220,10 @@ export function coffee(
       uniforms.dyeMap.value = current.texture;
       uniforms.reset.value = false;
     }
-    fog.integrate(renderer);
+    if (fogDirty || !motion.matches) {
+      fog.integrate(renderer);
+      fogDirty = false;
+    }
     renderer.setRenderTarget(surface);
     renderer.clear();
     renderer.render(scene, camera);
@@ -341,6 +357,7 @@ export function coffee(
     post?.setSize(Math.round(view.width * pixelRatio), Math.round(view.height * pixelRatio));
     sizeSurface();
     fog.setSize(view.width * pixelRatio, view.height * pixelRatio);
+    fogDirty = true;
     letters.setPixelRatio(pixelRatio);
     camera.setViewOffset(w, h, view.left, view.top, view.width, view.height);
     camera.updateProjectionMatrix();
@@ -394,7 +411,9 @@ export function coffee(
     current.setSize(Math.ceil(cols * 2), Math.ceil(rows * 2));
     next.setSize(current.width, current.height);
     elapsed = remaining = flowElapsed = 0;
+    uniforms.maxWave.value = 0;
     flowDirty = false;
+    fogDirty = true;
     uniforms.reset.value = true;
     waves = createWaves(cols, rows);
     waves.updateSurface();

@@ -24,7 +24,7 @@ vec2 mistSample(vec3 p) {
 
   // Probe toward the key light. Exposed ridges catch warm amber light while
   // denser folds softly shade the vapor behind them.
-  vec3 lightStep = .055 * normalize(vec3(-.48, -1.12, 1.));
+  vec3 lightStep = .055 * normalize(vec3(-.68, -1.05, .82));
   float cover = texture(volumeNoise, (q + lightStep * scale) / 32.).r;
   float exposure = smoothstep(-.24, .34, bank - cover + .14 * height);
   // A soft pool of warm amber backlight breaks through the distant steam.
@@ -53,9 +53,9 @@ void main() {
   float end = min(tY1, tZ1);
   vec2 alpha = vec2(0.), light = vec2(0.);
   if (end > start) {
-    float stepSize = (end - start) / 36.;
+    float stepSize = (end - start) / 28.;
     vec3 p = origin + rd * (start + .5 * stepSize);
-    for (int i = 0; i < 36; ++i) {
+    for (int i = 0; i < 28; ++i) {
       // Split each interval at the front face so only nearer mist veils it.
       float front = clamp(.5 - p.y / (rd.y * stepSize), 0., 1.);
       vec2 mist = mistSample(p);

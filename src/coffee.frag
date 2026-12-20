@@ -57,18 +57,17 @@ void main() {
   float edge = min(min(coord.x, 1. - coord.x), min(coord.y, 1. - coord.y));
   float inSim = smoothstep(0., .12, edge);
 
-  // Exact heightfield raymarch + binary refinement inside the local simulation
-  // patch. Unlike fixed-point parallax, this never diverges on steep grazing
-  // ripples and keeps wave crests locked to shadow.ts's waterline clip.
+  // Exact heightfield raymarch + binary refinement inside the tight live wave
+  // envelope. Never diverges on steep grazing ripples and stays locked to shadow.ts.
   float height = 0.;
-  if (wavesActive && inSim > 0.) {
-    float hBound = min(2.2 * cellSize, cameraPosition.z * .8);
+  if (wavesActive && inSim > 0. && maxWave > .005) {
+    float hBound = min(maxWave, cameraPosition.z * .8);
     float tMin = max((hBound - cameraPosition.z) / incident.z, 1.);
     float tMax = (-hBound - cameraPosition.z) / incident.z;
-    float dt = (tMax - tMin) / 16.;
+    float dt = (tMax - tMin) / 10.;
     float tPrev = tMin;
     bool hit = false;
-    for (int i = 1; i <= 16; i++) {
+    for (int i = 1; i <= 10; i++) {
       float t = tMin + dt * float(i);
       vec3 q = cameraPosition + incident * t;
       vec2 quv = .5 + q.xy / surfaceSize;
@@ -123,9 +122,9 @@ void main() {
   float farDye = .46;
   if (inSim < 1.) {
     // Soften distant marbling into calm dark espresso as pixels span larger
-    // patches toward the horizon, preventing aliasing.
+    // patches toward the horizon, skipping expensive FBM once filtered out.
     float filterOut = exp(-max(dist - 190., 0.) / 420.);
-    farDye = mix(.43, farSourceAt(uv), filterOut);
+    farDye = filterOut > .01 ? mix(.43, farSourceAt(uv), filterOut) : .43;
   }
   float dye = mix(farDye, simDye, inSim);
   // Crests concentrate the lighter surface layer. Troughs expose dark coffee.
@@ -167,18 +166,18 @@ void main() {
   float lit = dist < 480. ? letterShadow(point + normal * .02, L, 9.) : 1.;
   float aoBlend = smoothstep(1.5 * letterDepth, .15 * letterDepth, wall);
   float occlusion = aoBlend > 0. ? mix(1., letterOcclusion(point, waveNormal), aoBlend * .65) : 1.;
-  float shading = .14 + 1.08 * max(0., dot(normal, toLight)) * lit;
+  float shading = .12 + 1.95 * max(0., dot(normal, L)) * lit;
   vec3 body = color * color * shading * (1. + .85 * concentration) * mix(.58, 1., occlusion);
   vec3 sky = environment(reflected) - lightColor * 6. * key * (1. - lit);
   // The low backlight softly warms the calm surface and ignites on ripple crests.
   vec2 glint = (reflected.xz - vec2(-.14, .082)) / vec2(.072, .016);
   float shine = exp(-dot(glint, glint)) + .08 * exp(-.14 * dot(glint, glint));
   float rippleBoost = wavesActive ? mix(.85, 1.85, clamp(length(slope) * 4.5, 0., 1.)) : .72;
-  sky += vec3(1.55, .72, .26) * shine * rippleBoost;
+  sky += vec3(1.55, .72, .26) * shine * rippleBoost * mix(.12, 1., lit);
   // Subtle warm atmospheric sheen right along the true horizon line.
   float horizonBand = exp(-pow(max(reflected.z, 0.) / .038, 2.));
   sky += vec3(.014, .0062, .0026) * horizonBand * (.35 + 1.2 * leftWarmth);
-  vec3 radiance = mix(body, sky * mix(.76, 1., occlusion), fresnel);
+  vec3 radiance = mix(body, sky * mix(.42, 1., lit) * mix(.76, 1., occlusion), fresnel);
 
   // A short, attenuated view through the coffee reveals the submerged letters.
   if (dist < 420.) {

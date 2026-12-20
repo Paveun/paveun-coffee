@@ -63,12 +63,12 @@ export function createLettering(
         float pixelSize = footprint * closestT;
         float water = wavesActive ? cellSize * waveHeight(p.xy) : 0.;
         float clearance = p.z - water;
-        if (wavesActive && p.z < 2.2 * cellSize && rd.z < -1e-4) {
-          float hBound = min(2.2 * cellSize, ro.z * .8);
+        if (wavesActive && maxWave > .005 && p.z < maxWave && rd.z < -1e-4) {
+          float hBound = min(maxWave, ro.z * .8);
           float tStart = max((hBound - ro.z) / rd.z, 1.);
           if (closestT > tStart) {
-            float dt = (closestT - tStart) / 16.;
-            for (int i = 1; i < 16; i++) {
+            float dt = (closestT - tStart) / 10.;
+            for (int i = 1; i < 10; i++) {
               vec3 q = ro + rd * (tStart + dt * float(i));
               vec2 quv = .5 + q.xy / surfaceSize;
               float qedge = min(min(quv.x, 1. - quv.x), min(quv.y, 1. - quv.y));
