@@ -8,6 +8,8 @@
   let hinted = $state(false);
   let loading = $state(false);
   let interactive = $state(false);
+  let overCoffee = $state(false);
+  let stirring = $state(false);
 
   onMount(() => {
     const context = canvas.getContext("webgl2", { alpha: true });
@@ -20,7 +22,10 @@
       surface = coffee(canvas, heading, context, (ready) => {
         interactive = ready;
         loading = false;
-        if (!ready) pointers.clear();
+        if (!ready) {
+          pointers.clear();
+          stirring = false;
+        }
       });
     }).catch((error) => {
       loading = false;
@@ -36,21 +41,40 @@
   const pointers = new Map<number, { x: number; y: number }>();
 
   function stir(event: PointerEvent) {
-    if (!(event.buttons & 1)) return;
     // Measure against the full page: when pinch zoomed, the canvas covers
     // only the visible part of it.
     const page = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const x = (event.clientX - page.left) / page.width;
     const y = 1 - (event.clientY - page.top) / page.height;
+    const horizon = surface?.horizon ?? .57;
+    if (event.pointerType === "mouse") {
+      overCoffee = y < horizon - .005;
+    }
+    if (!(event.buttons & 1)) return;
     const previous = pointers.get(event.pointerId);
     if (event.type === "pointerdown") {
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-      if (surface?.stir(x, y, 2.5)) hinted = true;
+      if (surface?.stir(x, y, 2.5)) {
+        hinted = true;
+        stirring = true;
+      }
     } else if (previous) {
       const dx = x - previous.x, dy = y - previous.y;
-      if (surface?.stir(x, y, Math.hypot(dx, dy) * 12, dx, dy)) hinted = true;
+      if (surface?.stir(x, y, Math.hypot(dx, dy) * 12, dx, dy)) {
+        hinted = true;
+        stirring = true;
+      }
     } else return;
     pointers.set(event.pointerId, { x, y });
+  }
+
+  function release(event: PointerEvent) {
+    pointers.delete(event.pointerId);
+    if (pointers.size === 0) stirring = false;
+  }
+
+  function leave() {
+    overCoffee = false;
   }
 </script>
 
@@ -60,10 +84,13 @@
   {#if interactive}
     <button
       class:stirred={hinted}
+      class:over={overCoffee}
+      class:stirring
       aria-label="Stir the coffee"
       onpointerdown={stir}
       onpointermove={stir}
-      onlostpointercapture={(event) => pointers.delete(event.pointerId)}
+      onpointerleave={leave}
+      onlostpointercapture={release}
       onclick={(event) => {
         if (event.detail === 0) {
           hinted = true;

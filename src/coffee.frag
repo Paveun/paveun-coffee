@@ -1,6 +1,6 @@
 varying vec3 ray;
 uniform sampler2D dyeMap;
-uniform float visible, cellSize, time, aspect;
+uniform float visible, aspect;
 
 float farHash(vec2 p) {
   vec3 q = fract(p.xyx * vec3(.1031, .1030, .0973));
@@ -140,10 +140,12 @@ void main() {
 
   // Schlick reflectance rises as the surface turns away from the viewer,
   // turning the distant horizon into a sleek dark liquid mirror.
+  // Crema foam is a touch silkier than bare dark espresso while staying glassy.
   const float ior = 1.333;
   float f0 = (ior - 1.) / (ior + 1.);
   f0 *= f0;
-  float fresnel = f0 + (1. - f0) * pow(1. - max(0., dot(normal, -incident)), 5.);
+  float fresnel = (f0 + (1. - f0) * pow(1. - max(0., dot(normal, -incident)), 5.))
+    * (1. - .18 * cream);
   vec3 reflected = reflect(incident, normal);
   float key = keyLight(reflected);
   vec3 L = normalize(toLight);
@@ -168,10 +170,11 @@ void main() {
   float shading = .14 + 1.08 * max(0., dot(normal, toLight)) * lit;
   vec3 body = color * color * shading * (1. + .85 * concentration) * mix(.58, 1., occlusion);
   vec3 sky = environment(reflected) - lightColor * 6. * key * (1. - lit);
-  // The low backlight glances off ripple crests and grazes the far surface.
+  // The low backlight softly warms the calm surface and ignites on ripple crests.
   vec2 glint = (reflected.xz - vec2(-.14, .082)) / vec2(.072, .016);
   float shine = exp(-dot(glint, glint)) + .08 * exp(-.14 * dot(glint, glint));
-  sky += vec3(1.55, .72, .26) * shine;
+  float rippleBoost = wavesActive ? mix(.85, 1.85, clamp(length(slope) * 4.5, 0., 1.)) : .72;
+  sky += vec3(1.55, .72, .26) * shine * rippleBoost;
   // Subtle warm atmospheric sheen right along the true horizon line.
   float horizonBand = exp(-pow(max(reflected.z, 0.) / .038, 2.));
   sky += vec3(.014, .0062, .0026) * horizonBand * (.35 + 1.2 * leftWarmth);

@@ -37,7 +37,7 @@ export function createFog(camera: THREE.PerspectiveCamera, time: THREE.IUniform<
   }));
   const front = { value: false };
   const layer = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { fogMap: { value: integral.texture }, front },
+    uniforms: { fogMap: { value: integral.texture }, front, time },
     defines,
     depthTest: false,
     depthWrite: false,

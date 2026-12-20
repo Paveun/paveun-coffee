@@ -48,7 +48,7 @@ button {
   background: transparent;
   /* The button covers the viewport. Ripples provide the tap feedback. */
   -webkit-tap-highlight-color: transparent;
-  cursor: pointer;
+  cursor: default;
   touch-action: pinch-zoom;
   color: #ebd9c4c2;
   font: 500 10.5px system-ui, sans-serif;
@@ -62,6 +62,8 @@ button {
 }
 
 @media (hover: hover) {
+  button.over { cursor: grab; }
+  button.stirring { cursor: grabbing; }
   button:hover {
     color: #f4e6d4;
   }

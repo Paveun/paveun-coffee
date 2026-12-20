@@ -3,7 +3,7 @@
 uniform sampler2D heightMap, letterField;
 uniform vec2 letterSize, surfaceSize;
 uniform vec3 letterCenter;
-uniform float letterDepth, letterRadius;
+uniform float letterDepth, letterRadius, cellSize;
 uniform bool wavesActive;
 
 // Light comes from just left of the viewer and above.
@@ -182,7 +182,9 @@ vec3 causticLight(vec3 p, vec3 n) {
 vec3 letterLight(vec3 p, vec3 rd, float shadow, float occlusion, bool detailed) {
   vec3 n = letterNormal(p);
   vec3 L = normalize(toLight);
-  float above = p.z / letterSize.y;
+  // Waves dynamically wet the porcelain as crests lap up the letter faces.
+  float water = wavesActive ? max(cellSize * waveHeight(p.xy), 0.) : 0.;
+  float above = (p.z - water) / letterSize.y;
   // The coffee wets the base, darkening it and making it glossier.
   float wet = 1. - smoothstep(.0, .03, above);
   vec3 albedo = mix(vec3(.74, .52, .32), vec3(.99, .95, .87), smoothstep(-.04, .30, above));

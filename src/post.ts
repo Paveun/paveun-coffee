@@ -11,7 +11,7 @@ const vertexShader = `
 
 // Linear HDR frame, bloom from its highlights, then tone mapping. The bloom
 // is a chain of half-size blurs added back up, wide and soft but cheap.
-export function createPost() {
+export function createPost(time: THREE.IUniform<number>) {
   const options = { type: THREE.HalfFloatType, depthBuffer: false };
   const frame = new THREE.WebGLRenderTarget(1, 1, options);
   const levels: THREE.WebGLRenderTarget[] = [];
@@ -71,7 +71,7 @@ export function createPost() {
       vec3 c = (texture2D(frame, coord).rgb + strength * texture2D(source, coord).rgb) * vignette;
       gl_FragColor = vec4(tonemap(c), 1.);
     }
-  `, { frame: { value: frame.texture }, strength });
+  `, { frame: { value: frame.texture }, strength, time });
 
   function setSize(width: number, height: number) {
     if (frame.width === width && frame.height === height && levels.length) return;

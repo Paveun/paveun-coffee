@@ -38,7 +38,6 @@ export function createLettering(
       }
     `,
     fragmentShader: scene + `
-      uniform float cellSize;
       uniform bool supersample;
       varying vec3 world;
 
