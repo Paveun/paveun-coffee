@@ -5,8 +5,24 @@ export function createFlow(w: number, h: number) {
   const u = field(), v = field(), nextU = field(), nextV = field();
   const pressure = field(), divergence = field();
   const pixels = new Float32Array(w * h * 2);
+  const solid = new Uint8Array(w * h);
   const scale = Math.min(w, h);
   let angle = 0;
+
+  function setObstacles(y: number, strokes: Uint8Array, depthRows: number, visible = 1) {
+    solid.fill(0);
+    const fy = .5 + (y - .5) * visible;
+    const y0 = Math.max(1, Math.round(fy * h));
+    const y1 = Math.min(h - 2, y0 + Math.max(1, depthRows) - 1);
+    for (let j = y0; j <= y1; j++) {
+      for (let i = 1; i < w - 1; i++) {
+        const waveX = .5 + ((i + .5) / w - .5) / visible;
+        if (waveX < 0 || waveX >= 1) continue;
+        const sx = Math.floor(waveX * strokes.length);
+        if (strokes[sx]) solid[j * w + i] = 1;
+      }
+    }
+  }
 
   function stir(x: number, y: number, strength: number, travelX = 0, travelY = 0) {
     // Offset each impulse so repeated taps exchange liquid with their surroundings.
@@ -64,6 +80,10 @@ export function createFlow(w: number, h: number) {
     }
     for (let j = 1; j < h-1; j++) {
       for (let k = j*w+1; k < (j+1)*w-1; k++) {
+        if (solid[k]) {
+          u[k] = v[k] = pixels[2*k] = pixels[2*k+1] = 0;
+          continue;
+        }
         u[k] = nextU[k] - .5*(pressure[k+1]-pressure[k-1]);
         v[k] = nextV[k] - .5*(pressure[k+w]-pressure[k-w]);
         pixels[2*k] = u[k]/w;
@@ -71,5 +91,5 @@ export function createFlow(w: number, h: number) {
       }
     }
   }
-  return { pixels, step, stir };
+  return { pixels, step, stir, setObstacles };
 }

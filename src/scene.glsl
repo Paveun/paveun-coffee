@@ -45,21 +45,25 @@ float outline(vec2 xz) {
   return textureLod(letterField, inside, 0.).r + length((uv - inside) * letterSize);
 }
 
-// Wave height at xy, keeping samples on the same side of the waterline
-// barrier where letters stand so waves meet the walls cleanly without
-// bleeding across or creating a hard step at letter corners.
+// Wave height at xy, keeping samples on the liquid side of the 2D solid
+// letter footprint so waves keep full amplitude against the walls without
+// bleeding across or sampling the zeroed interior of solid strokes.
 float waveHeight(vec2 xy) {
   if (!wavesActive) return 0.;
   vec2 uv = .5 + xy / surfaceSize;
   float rows = float(textureSize(heightMap, 0).y);
   float cellY = 1. / rows;
+  float cellWorldY = surfaceSize.y * cellY;
   float midY = .5 * letterDepth;
-  float span = surfaceSize.y * cellY + midY;
+  float span = cellWorldY + midY;
   float nearY = 1. - smoothstep(midY, span, abs(xy.y - midY));
   if (nearY > 0.) {
     float wallMask = smoothstep(.7, .0, outline(vec2(xy.x, 0.))) * nearY;
-    float frontRow = (floor(.5 * rows + .5) - .5) * cellY;
-    float clampedY = xy.y <= midY ? min(uv.y, frontRow) : max(uv.y, frontRow + cellY);
+    float baseRow = floor(.5 * rows + .5);
+    float depthRows = max(1., floor(letterDepth / cellWorldY + .5));
+    float frontRow = (baseRow - .5) * cellY;
+    float backRow = (baseRow + depthRows + .5) * cellY;
+    float clampedY = xy.y <= midY ? min(uv.y, frontRow) : max(uv.y, backRow);
     uv.y = mix(uv.y, clampedY, wallMask);
   }
   return textureLod(heightMap, uv, 0.).r;

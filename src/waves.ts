@@ -18,20 +18,51 @@ export function createWaves(width: number, height: number) {
   const integrated = new Float32Array(size);
   const surface = new Uint16Array(size * 2);
 
-  // Block flux across each stroke, including diagonal paths at its edges.
+  // Block flux across any link touching a solid letter footprint cell.
   // Correct both ends equally so reflections don't add energy to the surface.
   const barriers: { a: number; b: number; weight: number }[] = [];
-  function setWaterline(y: number, strokes: Uint8Array) {
+  const solid = new Uint8Array(size);
+  function setWaterline(y: number, strokes: Uint8Array, depthRows = 0) {
     barriers.length = 0;
+    solid.fill(0);
     const row = Math.round(y * height) - 1;
     if (row < 1 || row >= height - 2) return;
-    for (let x = 1; x < width - 1; x++) {
-      const a = row * width + x;
-      for (let dx = -1; dx <= 1; dx++) {
-        if (x + dx < 1 || x + dx >= width - 1) continue;
-        if (!strokes[x] && !strokes[x + dx]) continue;
-        const weight = (dx === 0 ? 4 : 1) / 6;
-        barriers.push({ a, b: a + width + dx, weight });
+    if (depthRows <= 0) {
+      for (let x = 1; x < width - 1; x++) {
+        const a = row * width + x;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (x + dx < 1 || x + dx >= width - 1) continue;
+          if (!strokes[x] && !strokes[x + dx]) continue;
+          const weight = (dx === 0 ? 4 : 1) / 6;
+          barriers.push({ a, b: a + width + dx, weight });
+        }
+      }
+      return;
+    }
+    // Mark the 2D footprint of the extruded letters starting at row + 1 (y >= 0)
+    // and block every 8-neighbor link crossing between liquid and solid.
+    const y0 = row + 1;
+    const y1 = Math.min(height - 2, y0 + depthRows - 1);
+    for (let r = y0; r <= y1; r++) {
+      for (let x = 1; x < width - 1; x++) {
+        if (strokes[x]) solid[r * width + x] = 1;
+      }
+    }
+    const offsets: [number, number, number][] = [
+      [1, 0, 4 / 6],
+      [0, 1, 4 / 6],
+      [1, 1, 1 / 6],
+      [-1, 1, 1 / 6],
+    ];
+    for (let r = Math.max(1, y0 - 1); r <= Math.min(height - 2, y1); r++) {
+      for (let x = 1; x < width - 1; x++) {
+        const a = r * width + x;
+        for (const [dx, dy, weight] of offsets) {
+          const nx = x + dx, ny = r + dy;
+          if (nx < 1 || nx >= width - 1 || ny < 1 || ny >= height - 1) continue;
+          const b = ny * width + nx;
+          if (solid[a] !== solid[b]) barriers.push({ a, b, weight });
+        }
       }
     }
   }
@@ -41,6 +72,7 @@ export function createWaves(width: number, height: number) {
     const cy = y * (height - 1);
     for (let row = Math.max(1, Math.floor(cy) - 8); row <= Math.min(height - 2, cy + 8); row++) {
       for (let col = Math.max(1, Math.floor(cx) - 8); col <= Math.min(width - 2, cx + 8); col++) {
+        if (solid[row * width + col]) continue;
         const r = ((col - cx) ** 2 + (row - cy) ** 2) / 9;
         // A negative potential pushes the surface outward from the tap.
         potential[row * width + col] -= strength * Math.exp(-r);
@@ -77,6 +109,10 @@ export function createWaves(width: number, height: number) {
     applyLaplacian(curvature, tension);
     for (let row = 1; row < height - 1; row++) {
       for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
+        if (solid[i]) {
+          rate[i] = potential[i] = integrated[i] = 0;
+          continue;
+        }
         const acceleration = .16 * curvature[i] - .045 * tension[i];
         rate[i] = (rate[i] + acceleration) * damping[i];
         integrated[i] += potential[i];

@@ -257,8 +257,12 @@ export function coffee(
 
   function updateLetters() {
     if (!waves) return;
-    const strokes = letters.update(unitsPerPixel, extent, uniforms.heightMap.value.image.width);
-    waves.setWaterline(.5 + letters.mesh.position.y / extent.y, strokes);
+    const cols = uniforms.heightMap.value.image.width;
+    const strokes = letters.update(unitsPerPixel, extent, cols);
+    const depthRows = Math.max(1, Math.round(letters.mesh.scale.z / uniforms.cellSize.value));
+    const waterlineY = .5 + letters.mesh.position.y / extent.y;
+    waves.setWaterline(waterlineY, strokes, depthRows);
+    flow.setObstacles(waterlineY, strokes, Math.max(1, Math.round(depthRows / 2)), uniforms.visible.value);
     measureBand();
     wake();
   }

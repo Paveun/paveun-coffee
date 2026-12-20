@@ -57,19 +57,48 @@ void main() {
   float edge = min(min(coord.x, 1. - coord.x), min(coord.y, 1. - coord.y));
   float inSim = smoothstep(0., .12, edge);
 
-  // Per-pixel wave intersection inside the local simulation patch so the
-  // coffee surface rises and falls in lockstep with shadow.ts's waterline.
+  // Exact heightfield raymarch + binary refinement inside the local simulation
+  // patch. Unlike fixed-point parallax, this never diverges on steep grazing
+  // ripples and keeps wave crests locked to shadow.ts's waterline clip.
   float height = 0.;
   if (wavesActive && inSim > 0.) {
-    for (int i = 0; i < 2; i++) {
-      float h = cellSize * waveHeight(point.xy) * inSim;
-      float t = (h - cameraPosition.z) / incident.z;
-      point = cameraPosition + incident * max(t, 1.);
+    float hBound = min(2.2 * cellSize, cameraPosition.z * .8);
+    float tMin = max((hBound - cameraPosition.z) / incident.z, 1.);
+    float tMax = (-hBound - cameraPosition.z) / incident.z;
+    float dt = (tMax - tMin) / 16.;
+    float tPrev = tMin;
+    bool hit = false;
+    for (int i = 1; i <= 16; i++) {
+      float t = tMin + dt * float(i);
+      vec3 q = cameraPosition + incident * t;
+      vec2 quv = .5 + q.xy / surfaceSize;
+      float qedge = min(min(quv.x, 1. - quv.x), min(quv.y, 1. - quv.y));
+      float qsim = smoothstep(0., .12, qedge);
+      float h = qsim > 0. ? cellSize * waveHeight(q.xy) * qsim : 0.;
+      if (q.z <= h) {
+        float lo = tPrev, hi = t;
+        for (int b = 0; b < 4; b++) {
+          float mid = .5 * (lo + hi);
+          vec3 m = cameraPosition + incident * mid;
+          vec2 muv = .5 + m.xy / surfaceSize;
+          float medge = min(min(muv.x, 1. - muv.x), min(muv.y, 1. - muv.y));
+          float msim = smoothstep(0., .12, medge);
+          float mh = msim > 0. ? cellSize * waveHeight(m.xy) * msim : 0.;
+          if (m.z <= mh) hi = mid; else lo = mid;
+        }
+        dist = .5 * (lo + hi);
+        point = cameraPosition + incident * dist;
+        hit = true;
+        break;
+      }
+      tPrev = t;
+    }
+    if (hit) {
       coord = .5 + point.xy / surfaceSize;
       edge = min(min(coord.x, 1. - coord.x), min(coord.y, 1. - coord.y));
       inSim = smoothstep(0., .12, edge);
+      height = inSim > 0. ? waveHeight(point.xy) * inSim : 0.;
     }
-    height = waveHeight(point.xy) * inSim;
   }
 
   vec2 slope = inSim > 0. ? surfaceSlope(point.xy) * inSim : vec2(0.);
@@ -132,11 +161,12 @@ void main() {
   }
 
   // The letters block part of the window, both for the body and for the
-  // reflected highlight, and crowd out the ambient light near their base.
+  // reflected highlight, and softly shade ambient light right at their base.
   float lit = dist < 480. ? letterShadow(point + normal * .02, L, 9.) : 1.;
-  float occlusion = wall < 2. * letterDepth ? letterOcclusion(point, normal) : 1.;
+  float aoBlend = smoothstep(1.5 * letterDepth, .15 * letterDepth, wall);
+  float occlusion = aoBlend > 0. ? mix(1., letterOcclusion(point, waveNormal), aoBlend * .65) : 1.;
   float shading = .14 + 1.08 * max(0., dot(normal, toLight)) * lit;
-  vec3 body = color * color * shading * (1. + .85 * concentration) * mix(.52, 1., occlusion);
+  vec3 body = color * color * shading * (1. + .85 * concentration) * mix(.58, 1., occlusion);
   vec3 sky = environment(reflected) - lightColor * 6. * key * (1. - lit);
   // The low backlight glances off ripple crests and grazes the far surface.
   vec2 glint = (reflected.xz - vec2(-.14, .082)) / vec2(.072, .016);
@@ -145,7 +175,7 @@ void main() {
   // Subtle warm atmospheric sheen right along the true horizon line.
   float horizonBand = exp(-pow(max(reflected.z, 0.) / .038, 2.));
   sky += vec3(.014, .0062, .0026) * horizonBand * (.35 + 1.2 * leftWarmth);
-  vec3 radiance = mix(body, sky * mix(.72, 1., occlusion), fresnel);
+  vec3 radiance = mix(body, sky * mix(.76, 1., occlusion), fresnel);
 
   // A short, attenuated view through the coffee reveals the submerged letters.
   if (dist < 420.) {
@@ -158,14 +188,21 @@ void main() {
     }
 
     // The reflected letters, rendered with the same material and a warm tint.
-    // Trace with waveNormal so reflections meet the waterline cleanly at corners.
+    // Only reflect parts of the letters actually above the moving waterline.
     vec3 mirrorRay = reflect(incident, waveNormal);
-    float travel = traceLetters(point, mirrorRay, 1e4);
-    if (travel >= 0.) {
-      vec3 mirrored = letterShade(point + mirrorRay * travel, mirrorRay, false) * vec3(1., .86, .70);
-      float clarity = exp(-travel * .022) * (1. - .34 * cream);
-      float mirrorFresnel = f0 + (1. - f0) * pow(1. - max(0., dot(waveNormal, -incident)), 5.);
-      radiance = mix(radiance, mirrored, min(1., mirrorFresnel + .34) * clarity);
+    if (mirrorRay.z > 0.) {
+      float travel = traceLetters(point, mirrorRay, 1e4);
+      if (travel >= 0.) {
+        vec3 hit = point + mirrorRay * travel;
+        float hitWater = wavesActive ? cellSize * waveHeight(hit.xy) : 0.;
+        float aboveWater = smoothstep(-.05, .05, hit.z - hitWater);
+        if (aboveWater > 0.) {
+          vec3 mirrored = letterShade(hit, mirrorRay, false) * vec3(1., .86, .70);
+          float clarity = exp(-travel * .022) * (1. - .34 * cream);
+          float mirrorFresnel = f0 + (1. - f0) * pow(1. - max(0., dot(waveNormal, -incident)), 5.);
+          radiance = mix(radiance, mirrored, min(1., mirrorFresnel + .34) * clarity * aboveWater);
+        }
+      }
     }
   }
 

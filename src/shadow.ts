@@ -59,10 +59,23 @@ export function createLettering(
         }
         vec3 p = ro + rd * closestT;
         float alpha = hit ? 1. : clamp(1. - closest, 0., 1.);
-        // The coffee hides whatever is below its surface. Fade over the
-        // footprint so the waterline is as smooth as the silhouettes.
+        // The coffee hides whatever is below its surface, including foreground
+        // wave crests that rise in front of the letter bases along the ray.
+        float pixelSize = footprint * closestT;
         float water = wavesActive ? cellSize * waveHeight(p.xy) : 0.;
-        alpha *= smoothstep(-.5, .5, (p.z - water) / (footprint * closestT));
+        float clearance = p.z - water;
+        if (wavesActive && p.z < 2.2 * cellSize && rd.z < -1e-4) {
+          float hBound = min(2.2 * cellSize, ro.z * .8);
+          float tStart = max((hBound - ro.z) / rd.z, 1.);
+          if (closestT > tStart) {
+            float dt = (closestT - tStart) / 10.;
+            for (int i = 1; i < 10; i++) {
+              vec3 q = ro + rd * (tStart + dt * float(i));
+              clearance = min(clearance, q.z - cellSize * waveHeight(q.xy));
+            }
+          }
+        }
+        alpha *= smoothstep(-.5, .5, clearance / pixelSize);
         return vec4(p, alpha);
       }
 

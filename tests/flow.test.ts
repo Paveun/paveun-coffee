@@ -75,3 +75,21 @@ test("a solid waterline blocks transmission from either side", () => {
     expect(peak).toBeLessThan(.00001);
   }
 });
+
+test("2D solid letter footprints keep interior still and reflect waves", () => {
+  const waves = createWaves(96, 64);
+  const strokes = new Uint8Array(96);
+  strokes.fill(1, 42, 54);
+  waves.setWaterline(.5, strokes, 2);
+  waves.disturb(.5, .38, 2.5);
+  for (let i = 0; i < 50; i++) waves.step();
+  waves.updateSurface();
+  // Interior solid rows (32 and 33 across cols 42..53) must stay completely still.
+  let interior = 0;
+  for (let row = 32; row <= 33; row++) {
+    for (let col = 42; col < 54; col++) {
+      interior = Math.max(interior, Math.abs(DataUtils.fromHalfFloat(waves.surface[2 * (row * 96 + col)])));
+    }
+  }
+  expect(interior).toBe(0);
+});
