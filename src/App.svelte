@@ -45,11 +45,10 @@
     const previous = pointers.get(event.pointerId);
     if (event.type === "pointerdown") {
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-      hinted = true;
-      surface?.stir(x, y, 2.5);
+      if (surface?.stir(x, y, 2.5)) hinted = true;
     } else if (previous) {
       const dx = x - previous.x, dy = y - previous.y;
-      surface?.stir(x, y, Math.hypot(dx, dy) * 12, dx, dy);
+      if (surface?.stir(x, y, Math.hypot(dx, dy) * 12, dx, dy)) hinted = true;
     } else return;
     pointers.set(event.pointerId, { x, y });
   }

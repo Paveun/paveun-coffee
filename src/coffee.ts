@@ -43,12 +43,15 @@ export function coffee(
   let flow: ReturnType<typeof createFlow>;
   let current = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   let next = current.clone();
-  const tilt = THREE.MathUtils.degToRad(48);
+  // Look down at the surface from 16 degrees above it.
+  const tilt = THREE.MathUtils.degToRad(74);
+  const horizon = .68; // Fraction of the layout height from the bottom.
   const distance = 480;
   const extent = new THREE.Vector2();
   let unitsPerPixel = 1;
   const uniforms = {
     surfaceSize: { value: extent },
+    farEdge: { value: 1 },
     cellSize: { value: 1 },
     // Keep the simulation boundaries outside the visible area.
     visible: { value: .90 },
@@ -207,6 +210,7 @@ export function coffee(
     // When the height field is flat, two triangles give the same projection.
     plane.geometry = remaining > 0 ? rippling : resting;
     renderer.setRenderTarget(surface);
+    renderer.clear();
     renderer.render(scene, camera);
     const target = post ? post.frame : null;
     renderer.setRenderTarget(target);
@@ -251,7 +255,7 @@ export function coffee(
 
   function updateLetters() {
     if (!waves) return;
-    const strokes = letters.update(unitsPerPixel, tilt, extent, uniforms.heightMap.value.image.width);
+    const strokes = letters.update(unitsPerPixel, extent, uniforms.heightMap.value.image.width);
     waves.setWaterline(.5 + letters.mesh.position.y / extent.y, strokes);
     measureBand();
     wake();
@@ -333,9 +337,14 @@ export function coffee(
     camera.updateMatrixWorld();
     fit();
 
-    // Enclose the far corners of the tilted frustum, leaving space for waves.
-    const overscan = 1.04 / (1 - viewHeight * Math.tan(tilt) / (2 * distance));
-    extent.set(w * unitsPerPixel, viewHeight / Math.cos(tilt)).multiplyScalar(overscan);
+    // Intersect the sightlines at the horizon and bottom with the plane.
+    // Keep the simulation centered on the wordmark and cover both edges.
+    const groundY = (y: number) => y / (Math.cos(tilt) - y * Math.sin(tilt) / distance);
+    const far = groundY((horizon - .5) * viewHeight);
+    const near = groundY(-.5 * viewHeight);
+    uniforms.farEdge.value = far;
+    const farWidth = w * unitsPerPixel * (1 + far * Math.sin(tilt) / distance);
+    extent.set(farWidth, 2 * Math.max(far, -near)).multiplyScalar(1.05);
     uniforms.aspect.value = extent.x / extent.y;
     const spacing = Math.max(extent.x, extent.y) / 192;
     uniforms.cellSize.value = spacing;
@@ -381,8 +390,9 @@ export function coffee(
 
   function stir(x: number, y: number, strength: number, dx = 0, dy = 0) {
     // Intersect the pointer rays with the resting coffee plane.
+    if (y > horizon) return false;
     const end = project(x, y);
-    const start = project(x - dx, y - dy);
+    const start = project(x - dx, Math.min(horizon, y - dy));
     x = end.x;
     y = end.y;
     dx = x - start.x;
@@ -401,6 +411,7 @@ export function coffee(
     flowDirty = !motion.matches;
     remaining = 6;
     wake();
+    return true;
   }
 
   // Three.js restores the renderer first. Rebuild and reseed the lost

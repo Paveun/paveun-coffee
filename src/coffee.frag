@@ -1,11 +1,12 @@
 varying vec2 coord;
 varying vec3 viewRay;
 uniform sampler2D dyeMap;
-uniform float visible;
+uniform float visible, farEdge;
 
 void main() {
   float height = wavesActive ? texture2D(heightMap, coord).r : 0.;
   vec3 point = cameraPosition + viewRay;
+  if (point.y > farEdge) discard;
   vec2 slope = surfaceSlope(point.xy);
   // Light focusing follows the waves alone. The meniscus is too narrow to
   // focus visibly, and its creases between strokes would draw hard lines.
@@ -85,5 +86,7 @@ void main() {
     radiance = mix(radiance, mirrored, min(1., fresnel + .11));
   }
 
-  gl_FragColor = vec4(display(radiance), 1.);
+  // Let the distant coffee recede into the black background.
+  float fade = smoothstep(.16, 1., point.y / farEdge);
+  gl_FragColor = vec4(display(radiance * (1. - .96 * fade)), 1.);
 }

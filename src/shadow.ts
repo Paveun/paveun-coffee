@@ -107,7 +107,7 @@ export function createLettering(
   const mesh = new THREE.Mesh(new THREE.BoxGeometry().translate(0, 0, -.5), material);
   mesh.rotation.x = Math.PI / 2;
 
-  function update(unitsPerPixel: number, tilt: number, extent: THREE.Vector2, cols: number) {
+  function update(unitsPerPixel: number, extent: THREE.Vector2, cols: number) {
     const style = getComputedStyle(heading);
     const em = parseFloat(style.fontSize);
     const w = Math.ceil(heading.getBoundingClientRect().width + em);
@@ -133,14 +133,14 @@ export function createLettering(
     size.set(w * unitsPerPixel, h * unitsPerPixel);
     // Sink the baseline into the coffee, but not so far that round letters
     // lose their curve above it and in the reflection.
-    const z = .42 * cap * unitsPerPixel;
+    const z = .47 * cap * unitsPerPixel;
     // A deep slab with crisp edges: just enough rounding to catch a line
     // of light along each edge.
-    const depth = .16 * cap * unitsPerPixel;
+    const depth = .13 * cap * unitsPerPixel;
     uniforms.letterDepth.value = depth;
     uniforms.letterRadius.value = .06 * depth;
     mesh.scale.set(size.x, size.y, depth);
-    mesh.position.set(0, -z * Math.tan(tilt), z);
+    mesh.position.set(0, 0, z);
     center.copy(mesh.position);
 
     // Distances are in world units.
