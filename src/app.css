@@ -38,7 +38,7 @@ h1 {
   padding-left: .1em;
   text-transform: uppercase;
   /* Stack the extruded top edge above the face, like the rendered slab. */
-  text-shadow: 0 -.012em 0 #f7ecdb, 0 -.024em 0 #f2e5d1, 0 -.035em 0 #ead9c1,
+  text-shadow: 0 -.009em 0 #f7ecdb, 0 -.017em 0 #f2e5d1, 0 -.025em 0 #ead9c1,
     0 .012em .012em #96785b;
 }
 
@@ -85,13 +85,13 @@ button.stirred::before, .hidden {
   button span::after { content: "Tap to stir"; font-size: 13px; }
 }
 
-/* Project the placeholder like the 48-degree camera. Keep the heading's
-   layout box unchanged because the scene measures it for the letter mask. */
+/* Match the camera and front face in coffee.ts and shadow.ts. Rotate
+   around the waterline, keeping the heading measurable for the mask. */
 h1 span {
   display: block;
   color: #efe2cc;
-  transform: perspective(266.67vmax) translateY(-.05em) translateZ(.56em)
-    rotateX(-42deg);
+  text-box: trim-both cap alphabetic;
+  transform: perspective(266.67vmax) rotateX(-16deg) translateY(-.47cap);
 }
 
 canvas {
