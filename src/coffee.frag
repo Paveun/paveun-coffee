@@ -30,7 +30,7 @@ float farFbm(vec2 p) {
 // Continuous world-space crema matching dye.frag beyond the simulation patch.
 float farSourceAt(vec2 uv) {
   vec2 p = (uv - .5) * vec2(max(aspect, 1.), max(1. / aspect, 1.)) * 6.2 + vec2(1.6, 3.2);
-  vec2 t = time * vec2(.022, -.017);
+  vec2 t = time * vec2(.010, -.008);
   vec2 q = vec2(farFbm(p + t), farFbm(p + 1. - t));
   vec2 r = vec2(farFbm(p + 1.55 * q + vec2(1.7, 9.2) - t),
                 farFbm(p + 1.55 * q + vec2(8.3, 2.8) + t));

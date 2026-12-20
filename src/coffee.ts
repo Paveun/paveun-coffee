@@ -181,9 +181,9 @@ export function coffee(
     }
     if (remaining > 0) {
       elapsed += dt;
-      while (elapsed >= 1 / 135) {
+      while (elapsed >= 1 / 105) {
         waves.step();
-        elapsed -= 1 / 135;
+        elapsed -= 1 / 105;
       }
       remaining -= dt;
       if (remaining <= 0) {
@@ -441,7 +441,7 @@ export function coffee(
       }
     }
     flowDirty = !motion.matches;
-    remaining = 6;
+    remaining = 7.5;
     wake();
     return true;
   }

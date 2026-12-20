@@ -38,8 +38,8 @@ export function createFlow(w: number, h: number) {
         if (solid[j*w+i]) continue;
         const dx = i - cx, dy = j - cy;
         const weight = Math.exp(-(dx * dx + dy * dy) / (radius * radius));
-        u[j*w+i] += weight * (dragging ? travelX*w*8.2 : -dy*strength*1.65);
-        v[j*w+i] += weight * (dragging ? travelY*h*8.2 : dx*strength*1.65);
+        u[j*w+i] += weight * (dragging ? travelX*w*6.2 : -dy*strength*1.35);
+        v[j*w+i] += weight * (dragging ? travelY*h*6.2 : dx*strength*1.35);
       }
     }
   }
@@ -63,10 +63,10 @@ export function createFlow(w: number, h: number) {
         const from = Math.floor(y)*w + Math.floor(x);
         const fx = x % 1, fy = y % 1;
         // Perpendicular gradients of travelling waves drive slow convection.
-        const a = Math.sin((i*4 + j*6)/scale + time*.29);
-        const b = Math.sin((i*7 - j*3)/scale - time*.21);
-        const c = Math.sin((i*11 + j*2)/scale + time*.37);
-        const f = dt*scale*.0038;
+        const a = Math.sin((i*4 + j*6)/scale + time*.14);
+        const b = Math.sin((i*7 - j*3)/scale - time*.10);
+        const c = Math.sin((i*11 + j*2)/scale + time*.18);
+        const f = dt*scale*.0012;
         nextU[k] = decay*sample(u, from, fx, fy) + f*(6*a - 3*b + c);
         nextV[k] = decay*sample(v, from, fx, fy) - f*(4*a + 7*b + 5.5*c);
       }

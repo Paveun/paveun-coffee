@@ -8,11 +8,11 @@ vec2 mistSample(vec3 p) {
   // Air moves across the wordmark and toward the viewer. Gentle eddies
   // lift translucent wisps of steam off the hot coffee.
   vec3 scale = vec3(4.2, 3.8, 14.5);
-  vec3 q = p * scale - time * vec3(.052, -.09, .04);
-  q.x -= .34 * sin(2.8 * p.y + 8.5 * p.z - .26 * time);
+  vec3 q = p * scale - time * vec3(.036, -.062, .028);
+  q.x -= .34 * sin(2.8 * p.y + 8.5 * p.z - .18 * time);
   float bank = texture(volumeNoise, q / 32.).r;
   vec3 warped = q + vec3(0., 0., 2.2 * (bank - .5));
-  float curl = texture(volumeNoise, (2.2 * warped + vec3(.035 * time, 3., 7.)) / 32.).r;
+  float curl = texture(volumeNoise, (2.2 * warped + vec3(.024 * time, 3., 7.)) / 32.).r;
   float detail = texture(volumeNoise, (4.8 * warped + curl) / 32.).r;
   float density = smoothstep(.42, .78, .5 * bank + .34 * curl + .16 * detail);
 

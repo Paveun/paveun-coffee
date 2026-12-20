@@ -102,7 +102,7 @@ export function createWaves(width: number, height: number) {
   }
 
   const tension = new Float32Array(size);
-  // Fixed 135 Hz step. Surface tension acts on curvature, so short
+  // Fixed-rate step. Surface tension acts on curvature, so short
   // capillary waves travel faster than the broad gravity wave.
   function step() {
     applyLaplacian(potential, curvature);
