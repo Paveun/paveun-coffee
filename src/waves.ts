@@ -18,7 +18,7 @@ export function createWaves(width: number, height: number, useWasm = true) {
   }
   // The same wave potential drives vertical displacement and horizontal flow.
   const integrated = kernel?.integrated ?? new Float32Array(size);
-  const surface = new Uint16Array(size * 2);
+  const surface = kernel?.surface ?? new Uint16Array(size * 2);
 
   // Block flux across any link touching a solid letter footprint cell.
   // Correct both ends equally so reflections don't add energy to the surface.
@@ -126,6 +126,7 @@ export function createWaves(width: number, height: number, useWasm = true) {
   }
 
   function updateSurface() {
+    if (kernel) return kernel.pack();
     let peak = 0;
     for (let i = 0; i < size; i++) {
       const h = -5 * rate[i];

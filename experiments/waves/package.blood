@@ -1,1 +1,1 @@
-Package { name: "waves", ffi: Ffi { symbols: ["laplace", "advance"] } }
+Package { name: "waves", ffi: Ffi { symbols: ["laplace", "advance", "pack"] } }

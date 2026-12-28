@@ -1,0 +1,25 @@
+// Match Three.js truncation, including signed zero and subnormal values.
+fn half(x: f32) -> u16 {
+    let bits = x.to_bits()
+    let sign = (bits >> 16) & 32768
+    let exp = (bits >> 23) & 255
+    let mantissa = bits & 8388607
+    if exp < 103 { return sign.to_u16() }
+    if exp < 113 { return (sign | ((mantissa | 8388608) >> (126 - exp))).to_u16() }
+    if exp > 142 { return (sign | 31743).to_u16() }
+    (sign | ((exp - 112) << 10) | (mantissa >> 13)).to_u16()
+}
+
+@export("pack")
+pub fn pack(rate: [f32], mut sum: [f32], mut out: [u16]) -> f64 {
+    let peak = 0.0
+    for i in 0..rate.len() {
+        let height = -5.0 * rate[i].to_f64()
+        let magnitude = if height < 0.0 { -height } else { height }
+        if magnitude > peak { peak = magnitude }
+        out[2*i] = half(height.to_f32())
+        out[2*i+1] = half(sum[i])
+        sum[i] = 0.0
+    }
+    peak
+}
