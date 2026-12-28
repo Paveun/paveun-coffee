@@ -1,3 +1,5 @@
+import { distanceKernel } from "./kernels";
+
 const INF = 1e20;
 
 // Exact squared Euclidean distance transform along one row or column
@@ -37,7 +39,9 @@ function transform(grid: Float64Array, w: number, h: number, sx: number, sy: num
 // Signed distance to the edge of an RGBA alpha mask, negative inside, in the
 // units of the given texel spacing. Rows are flipped so row 0 is the bottom.
 // Partially covered pixels place the edge with subpixel accuracy.
-export function signedDistance(rgba: Uint8ClampedArray, w: number, h: number, sx: number, sy: number) {
+export function signedDistance(rgba: Uint8ClampedArray, w: number, h: number, sx: number, sy: number, useWasm = true) {
+  const result = useWasm && distanceKernel(rgba, w, h, sx, sy);
+  if (result) return result;
   const outer = new Float64Array(w * h), inner = new Float64Array(w * h);
   const spacing = ((sx + sy) / 2) ** 2;
   for (let i = 0; i < w * h; i++) {

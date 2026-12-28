@@ -1,3 +1,4 @@
+import { distanceKernel } from "../src/kernels";
 import { expect, test } from "bun:test";
 import { signedDistance } from "../src/distance";
 
@@ -24,4 +25,15 @@ test("rows are flipped so the first row is the bottom of the mask", () => {
   const field = signedDistance(square(w, h, 0, 0, 16, 4), w, h, 1, 1);
   expect(field[(h - 1) * w + 8]).toBeLessThan(0);
   expect(field[8]).toBeGreaterThan(0);
+});
+
+
+test("Blood matches the reference for subpixel masks and anisotropic spacing", () => {
+  for (const [w,h] of [[1,1],[1,19],[31,1],[127,45],[32,64]]) {
+    const mask = new Uint8ClampedArray(4*w*h);
+    for (const alpha of [0,255,-1]) {
+      for (let i=0; i<w*h; i++) mask[4*i+3] = alpha < 0 ? (i*137)%256 : alpha;
+      expect(distanceKernel(mask,w,h,.027,.043)).toEqual(signedDistance(mask,w,h,.027,.043,false));
+    }
+  }
 });

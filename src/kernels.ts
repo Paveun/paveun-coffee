@@ -4,6 +4,7 @@ type Kernel = WebAssembly.Exports & {
   memory: WebAssembly.Memory;
   __wasm_call_ctors(): void;
   blood_alloc(bytes: number, alignment: number): number;
+  distance(...args: (number | bigint)[]): void;
   flow(...args: (number | bigint)[]): void;
   pack(...args: number[]): number;
   laplace(...args: (number | bigint)[]): void;
@@ -82,4 +83,20 @@ export function flowKernel(w: number, h: number) {
         pixels.byteOffset,2*n, solid.byteOffset,n, base,length, width,height, dt,Math.exp(-dt*.85),dt*scale*.0012);
     },
   };
+}
+
+// Copy the field out so the much larger scratch heap can be collected.
+export function distanceKernel(rgba: Uint8ClampedArray, w: number, h: number, sx: number, sy: number) {
+  const n = w*h, m = Math.max(w,h);
+  if (!n || rgba.length !== n*4 || sx <= 0 || sy <= 0) return;
+  const bytes = 24*n + 20*m + 8;
+  const scratch = allocate(bytes);
+  if (!scratch) return;
+  const { e, base, buffer } = scratch;
+  const outer = base, inner = outer + n*8;
+  const f = inner + n*8, z = f + m*8, v = z + (m+1)*8;
+  const mask = v + m*4, field = mask + n*4;
+  new Uint8Array(buffer, mask, n*4).set(rgba);
+  e.distance(mask,n*4, outer,n, inner,n, f,m, v,m, z,m+1, field,n, BigInt(w),BigInt(h), sx,sy);
+  return new Float32Array(buffer, field, n).slice();
 }
