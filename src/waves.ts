@@ -1,4 +1,4 @@
-import { waveKernel } from "./waveKernel";
+import { waveKernel } from "./kernels";
 import { DataUtils } from "three";
 
 // Integrate the damped wave equation on a grid of square cells. Keeping the
