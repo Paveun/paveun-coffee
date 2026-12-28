@@ -23,3 +23,8 @@ pub fn pack(rate: [f32], mut sum: [f32], mut out: [u16]) -> f64 {
     }
     peak
 }
+
+@export("pack_field")
+pub fn pack_field(field: [f32], mut out: [u16]) {
+    for i in 0..field.len() { out[i] = half(field[i]) }
+}

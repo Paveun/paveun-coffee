@@ -6,6 +6,7 @@ type Kernel = WebAssembly.Exports & {
   blood_alloc(bytes: number, alignment: number): number;
   distance(...args: (number | bigint)[]): void;
   flow(...args: (number | bigint)[]): void;
+  pack_field(...args: number[]): void;
   pack(...args: number[]): number;
   laplace(...args: (number | bigint)[]): void;
   advance(...args: (number | bigint)[]): void;
@@ -86,7 +87,22 @@ export function flowKernel(w: number, h: number) {
 }
 
 // Copy the field out so the much larger scratch heap can be collected.
-export function distanceKernel(rgba: Uint8ClampedArray, w: number, h: number, sx: number, sy: number) {
+type MaskArgs = [rgba: Uint8ClampedArray, w: number, h: number, sx: number, sy: number];
+
+export function distanceKernel(...args: MaskArgs) {
+  return transformMask(...args)?.values.slice();
+}
+
+export function packedDistanceKernel(...args: MaskArgs) {
+  const result = transformMask(...args);
+  if (!result) return;
+  const { e, mask, values } = result;
+  // Reuse the consumed RGBA input as output. Only the compact texture escapes.
+  e.pack_field(values.byteOffset, values.length, mask, values.length);
+  return new Uint16Array(values.buffer, mask, values.length).slice();
+}
+
+function transformMask(rgba: Uint8ClampedArray, w: number, h: number, sx: number, sy: number) {
   const n = w*h, m = Math.max(w,h);
   if (!n || rgba.length !== n*4 || sx <= 0 || sy <= 0) return;
   const bytes = 24*n + 20*m + 8;
@@ -98,5 +114,5 @@ export function distanceKernel(rgba: Uint8ClampedArray, w: number, h: number, sx
   const mask = v + m*4, field = mask + n*4;
   new Uint8Array(buffer, mask, n*4).set(rgba);
   e.distance(mask,n*4, outer,n, inner,n, f,m, v,m, z,m+1, field,n, BigInt(w),BigInt(h), sx,sy);
-  return new Float32Array(buffer, field, n).slice();
+  return { e, mask, values: new Float32Array(buffer, field, n) };
 }

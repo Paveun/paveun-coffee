@@ -1,1 +1,1 @@
-Package { name: "waves", ffi: Ffi { symbols: ["laplace", "advance", "pack", "flow", "distance"] } }
+Package { name: "waves", ffi: Ffi { symbols: ["laplace", "advance", "pack", "pack_field", "flow", "distance"] } }

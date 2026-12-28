@@ -1,4 +1,5 @@
-import { distanceKernel } from "./kernels";
+import { DataUtils } from "three";
+import { distanceKernel, packedDistanceKernel } from "./kernels";
 
 const INF = 1e20;
 
@@ -87,4 +88,14 @@ function blur(field: Float32Array, length: number, lines: number, step: number, 
       field[o + i * step] = (at(-2) + 4 * at(-1) + 6 * at(0) + 4 * at(1) + at(2)) / 16;
     }
   }
+}
+
+export function distanceTexture(rgba: Uint8ClampedArray, w: number, h: number,
+  sx: number, sy: number, useWasm = true) {
+  const packed = useWasm && packedDistanceKernel(rgba, w, h, sx, sy);
+  if (packed) return packed;
+  const field = signedDistance(rgba, w, h, sx, sy, false);
+  const half = new Uint16Array(field.length);
+  for (let i = 0; i < field.length; i++) half[i] = DataUtils.toHalfFloat(field[i]);
+  return half;
 }

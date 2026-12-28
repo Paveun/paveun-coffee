@@ -1,6 +1,6 @@
-import { distanceKernel } from "../src/kernels";
+import { distanceKernel, packedDistanceKernel } from "../src/kernels";
 import { expect, test } from "bun:test";
-import { signedDistance } from "../src/distance";
+import { signedDistance, distanceTexture } from "../src/distance";
 
 function square(w: number, h: number, x0: number, y0: number, x1: number, y1: number) {
   const rgba = new Uint8ClampedArray(w * h * 4);
@@ -35,5 +35,16 @@ test("Blood matches the reference for subpixel masks and anisotropic spacing", (
       for (let i=0; i<w*h; i++) mask[4*i+3] = alpha < 0 ? (i*137)%256 : alpha;
       expect(distanceKernel(mask,w,h,.027,.043)).toEqual(signedDistance(mask,w,h,.027,.043,false));
     }
+  }
+});
+
+test("packed lettering matches Three.js across texture scales", () => {
+  const rgba = square(95, 63, 10, 5, 80, 43);
+  for (let i = 0; i < 95; i++) rgba[4*i+3] = i*2;
+  for (const spacing of [.012, .000003, 2]) {
+    const expected = distanceTexture(rgba,95,63,spacing,spacing*2,false);
+    const actual = packedDistanceKernel(rgba,95,63,spacing,spacing*2);
+    expect(actual).toEqual(expected);
+    expect(distanceTexture(rgba,95,63,spacing,spacing*2)).toEqual(expected);
   }
 });

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { signedDistance } from "./distance";
+import { distanceTexture } from "./distance";
 
 // The standing letters are a rounded extrusion of the wordmark's distance
 // field. The coffee traces the same field for reflections, refractions,
@@ -159,10 +159,8 @@ export function createLettering(
     center.copy(mesh.position);
 
     // Distances are in world units.
-    const field = signedDistance(pixels, mask.width, mask.height,
+    const half = distanceTexture(pixels, mask.width, mask.height,
       size.x / mask.width, size.y / mask.height);
-    const half = new Uint16Array(field.length);
-    for (let i = 0; i < field.length; i++) half[i] = THREE.DataUtils.toHalfFloat(field[i]);
     const texture = new THREE.DataTexture(half, mask.width, mask.height,
       THREE.RedFormat, THREE.HalfFloatType);
     texture.magFilter = texture.minFilter = THREE.LinearFilter;

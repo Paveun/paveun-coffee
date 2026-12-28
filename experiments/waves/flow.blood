@@ -8,10 +8,14 @@ fn sample(a: [f32], k: u64, w: u64, x: f64, y: f64) -> f64 {
 pub fn flow(mut u: [f32], mut v: [f32], mut a: [f32], mut b: [f32], mut p: [f32], mut div: [f32], mut pixels: [f32], solid: [u8], waves: [f64], w: u64, h: u64, dt: f64, decay: f64, force: f64) {
     let second = 4*w + 6*h
     let third = second + 7*w + 3*h
+    let first = h
+    let last: u64 = 0
     for j in 1..(h-1) {
         for i in 1..(w-1) {
             let k = j*w+i
             if solid[k] != 0 {
+                first = std.num.min(first,j)
+                last = j
                 a[k] = 0.0
                 b[k] = 0.0
                 continue
@@ -36,6 +40,15 @@ pub fn flow(mut u: [f32], mut v: [f32], mut a: [f32], mut b: [f32], mut p: [f32]
     // Preserve the in-place Gauss-Seidel order and zero-flux letter boundaries.
     for pass in 0..8 {
         for j in 1..(h-1) {
+            // Away from the wordmark all four neighbors are liquid. Keep
+            // the same summation order while skipping mask reads and division.
+            if j+1 < first || j > last+1 {
+                for k in (j*w+1)..((j+1)*w-1) {
+                    let sum = p[k-1].to_f64()+p[k+1].to_f64()+p[k-w].to_f64()+p[k+w].to_f64()
+                    p[k] = ((sum-div[k].to_f64())*0.25).to_f32()
+                }
+                continue
+            }
             for k in (j*w+1)..((j+1)*w-1) {
                 if solid[k] != 0 { continue }
                 let sum = 0.0

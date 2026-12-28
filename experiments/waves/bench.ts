@@ -1,5 +1,6 @@
+import { DataUtils } from "three";
 import { createFlow } from "../../src/flow";
-import { signedDistance } from "../../src/distance";
+import { signedDistance, distanceTexture } from "../../src/distance";
 import { distanceKernel } from "../../src/kernels";
 import { createWaves } from "../../src/waves";
 function run(width: number, height: number) {
@@ -66,7 +67,17 @@ function extra() {
   const ref = signedDistance(mask,960,384,.02,.02,false);
   if (!field || field.some((x,i)=>x!==ref[i])) throw Error("Distance mismatch");
   const distanceMs = compare(3, use => { signedDistance(mask,960,384,.02,.02,use); });
-  return {flowMs, distanceMs};
+  const texture = distanceTexture(mask,960,384,.02,.02);
+  const expected = distanceTexture(mask,960,384,.02,.02,false);
+  if (texture.some((x,i)=>x!==expected[i])) throw Error("Texture mismatch");
+  const textureMs = compare(3, use => { distanceTexture(mask,960,384,.02,.02,use); });
+  const packingComparisonMs = compare(3, use => {
+    if (use) { distanceTexture(mask,960,384,.02,.02); return; }
+    const values = distanceKernel(mask,960,384,.02,.02)!;
+    const half = new Uint16Array(values.length);
+    for (let i=0; i<values.length; i++) half[i] = DataUtils.toHalfFloat(values[i]);
+  });
+  return {flowMs, distanceMs, textureMs, packingComparisonMs};
 }
 
 try {
