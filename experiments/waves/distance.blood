@@ -2,6 +2,12 @@
 fn transform(mut grid: [f64], mut f: [f64], mut v: [u32], mut z: [f64], length: u64, lines: u64, step: u64, stride: u64, scale: f64) {
     for line in 0..lines {
         let offset = line*stride
+        // Constant scanlines are already their own lower envelope.
+        let first = grid[offset]
+        let uniform = for q in 1..length {
+            if grid[offset+q*step] != first { break false }
+        } else { true }
+        if uniform { continue }
         v[0] = 0
         z[0] = -1.0e20
         z[1] = 1.0e20
