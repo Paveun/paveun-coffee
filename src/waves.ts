@@ -1,13 +1,15 @@
+import { waveKernel } from "./waveKernel";
 import { DataUtils } from "three";
 
 // Integrate the damped wave equation on a grid of square cells. Keeping the
 // grid independent of display density bounds the cost on high-DPI screens.
-export function createWaves(width: number, height: number) {
+export function createWaves(width: number, height: number, useWasm = true) {
+  const kernel = useWasm ? waveKernel(width, height) : undefined;
   const size = width * height;
-  const potential = new Float32Array(size);
-  const rate = new Float32Array(size);
-  const curvature = new Float32Array(size);
-  const damping = new Float32Array(size);
+  const potential = kernel?.potential ?? new Float32Array(size);
+  const rate = kernel?.rate ?? new Float32Array(size);
+  const curvature = kernel?.curvature ?? new Float32Array(size);
+  const damping = kernel?.damping ?? new Float32Array(size);
   // Leave a weak reflected wave when a front reaches the boundary.
   for (let i = 0; i < size; i++) {
     const x = i % width, y = Math.floor(i / width);
@@ -15,13 +17,13 @@ export function createWaves(width: number, height: number) {
     damping[i] = .986 - .038 * Math.max(0, 1 - edge / 7) ** 2;
   }
   // The same wave potential drives vertical displacement and horizontal flow.
-  const integrated = new Float32Array(size);
+  const integrated = kernel?.integrated ?? new Float32Array(size);
   const surface = new Uint16Array(size * 2);
 
   // Block flux across any link touching a solid letter footprint cell.
   // Correct both ends equally so reflections don't add energy to the surface.
   const barriers: { a: number; b: number; weight: number }[] = [];
-  const solid = new Uint8Array(size);
+  const solid = kernel?.solid ?? new Uint8Array(size);
   function setWaterline(y: number, strokes: Uint8Array, depthRows = 0) {
     barriers.length = 0;
     solid.fill(0);
@@ -89,7 +91,8 @@ export function createWaves(width: number, height: number) {
   }
 
   function applyLaplacian(input: Float32Array, output: Float32Array) {
-    for (let row = 1; row < height - 1; row++) {
+    if (kernel) kernel.laplace(input, output);
+    else for (let row = 1; row < height - 1; row++) {
       for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
         output[i] = laplace(input, i);
       }
@@ -101,12 +104,13 @@ export function createWaves(width: number, height: number) {
     }
   }
 
-  const tension = new Float32Array(size);
+  const tension = kernel?.tension ?? new Float32Array(size);
   // Fixed-rate step. Surface tension acts on curvature, so short
   // capillary waves travel faster than the broad gravity wave.
   function step() {
     applyLaplacian(potential, curvature);
     applyLaplacian(curvature, tension);
+    if (kernel) return kernel.advance();
     for (let row = 1; row < height - 1; row++) {
       for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
         if (solid[i]) {
@@ -134,5 +138,5 @@ export function createWaves(width: number, height: number) {
     return peak;
   }
 
-  return { setWaterline, surface, disturb, step, updateSurface };
+  return { accelerated: !!kernel, setWaterline, surface, disturb, step, updateSurface };
 }
