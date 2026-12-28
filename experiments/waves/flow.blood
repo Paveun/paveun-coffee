@@ -1,0 +1,93 @@
+fn sample(a: [f32], k: u64, w: u64, x: f64, y: f64) -> f64 {
+    let top = a[k].to_f64() * (1.0-x) + a[k+1].to_f64() * x
+    let bottom = a[k+w].to_f64() * (1.0-x) + a[k+w+1].to_f64() * x
+    (1.0-y) * top + y * bottom
+}
+
+@export("flow")
+pub fn flow(mut u: [f32], mut v: [f32], mut a: [f32], mut b: [f32], mut p: [f32], mut div: [f32], mut pixels: [f32], solid: [u8], waves: [f64], w: u64, h: u64, dt: f64, decay: f64, force: f64) {
+    let second = 4*w + 6*h
+    let third = second + 7*w + 3*h
+    let first = h
+    let last: u64 = 0
+    for j in 1..(h-1) {
+        for i in 1..(w-1) {
+            let k = j*w+i
+            if solid[k] != 0 {
+                first = std.num.min(first,j)
+                last = j
+                a[k] = 0.0
+                b[k] = 0.0
+                continue
+            }
+            let x = std.num.clamp(i.to_f64()-dt*u[k].to_f64(), 0.0, w.to_f64()-1.001)
+            let y = std.num.clamp(j.to_f64()-dt*v[k].to_f64(), 0.0, h.to_f64()-1.001)
+            let pos = y.to_u64()*w+x.to_u64()
+            let fx = x-x.to_u64().to_f64()
+            let fy = y-y.to_u64().to_f64()
+            let s = waves[4*i+6*j]
+            let t = waves[second+7*i+3*h-3*j]
+            let r = waves[third+11*i+2*j]
+            a[k] = (decay*sample(u,pos,w,fx,fy)+force*(6.0*s-3.0*t+r)).to_f32()
+            b[k] = (decay*sample(v,pos,w,fx,fy)-force*(4.0*s+7.0*t+5.5*r)).to_f32()
+        }
+    }
+    for j in 1..(h-1) {
+        for k in (j*w+1)..((j+1)*w-1) {
+            div[k] = (0.5*(a[k+1].to_f64()-a[k-1].to_f64()+b[k+w].to_f64()-b[k-w].to_f64())).to_f32()
+        }
+    }
+    // Preserve the in-place Gauss-Seidel order and zero-flux letter boundaries.
+    for pass in 0..8 {
+        for j in 1..(h-1) {
+            // Away from the wordmark all four neighbors are liquid. Keep
+            // the same summation order while skipping mask reads and division.
+            if j+1 < first || j > last+1 {
+                for k in (j*w+1)..((j+1)*w-1) {
+                    let sum = p[k-1].to_f64()+p[k+1].to_f64()+p[k-w].to_f64()+p[k+w].to_f64()
+                    p[k] = ((sum-div[k].to_f64())*0.25).to_f32()
+                }
+                continue
+            }
+            for k in (j*w+1)..((j+1)*w-1) {
+                if solid[k] != 0 { continue }
+                let sum = 0.0
+                let count: f64 = 0.0
+                if solid[k-1] == 0 {
+                    sum += p[k-1].to_f64()
+                    count += 1.0
+                }
+                if solid[k+1] == 0 {
+                    sum += p[k+1].to_f64()
+                    count += 1.0
+                }
+                if solid[k-w] == 0 {
+                    sum += p[k-w].to_f64()
+                    count += 1.0
+                }
+                if solid[k+w] == 0 {
+                    sum += p[k+w].to_f64()
+                    count += 1.0
+                }
+                if count > 0.0 { p[k] = ((sum-div[k].to_f64())/count).to_f32() }
+            }
+        }
+    }
+    for j in 1..(h-1) {
+        for k in (j*w+1)..((j+1)*w-1) {
+            if solid[k] != 0 {
+                u[k] = 0.0
+                v[k] = 0.0
+            } else {
+                let p0 = if solid[k-1] == 0 { p[k-1].to_f64() } else { p[k].to_f64() }
+                let p1 = if solid[k+1] == 0 { p[k+1].to_f64() } else { p[k].to_f64() }
+                let p2 = if solid[k-w] == 0 { p[k-w].to_f64() } else { p[k].to_f64() }
+                let p3 = if solid[k+w] == 0 { p[k+w].to_f64() } else { p[k].to_f64() }
+                u[k] = (a[k].to_f64()-0.5*(p1-p0)).to_f32()
+                v[k] = (b[k].to_f64()-0.5*(p3-p2)).to_f32()
+            }
+            pixels[2*k] = (u[k].to_f64()/w.to_f64()).to_f32()
+            pixels[2*k+1] = (v[k].to_f64()/h.to_f64()).to_f32()
+        }
+    }
+}

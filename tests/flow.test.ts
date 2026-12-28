@@ -111,3 +111,18 @@ test("flow obstacles stay still and deflect approaching currents sideways", () =
   expect(leftDeflect).toBeLessThan(0);
   expect(rightDeflect).toBeGreaterThan(0);
 });
+
+test("Blood preserves velocity pixels through taps, drags and obstacle changes", () => {
+  for (const [w,h] of [[4,4],[51,96],[96,54]]) {
+    const a = createFlow(w,h), b = createFlow(w,h,false);
+    expect(a.accelerated).toBe(true);
+    for (let i=0; i<40; i++) {
+      for (const s of [a,b]) {
+        if (i%10 === 0) s.setObstacles(.4, Uint8Array.from({length:w*2}, (_,x)=>+(x%7<4)), 3, 1-i/100);
+        if (i%5 === 0) s.stir(.4,.55,2,i%2 ? .12 : 0);
+        s.step(i%2 ? .033 : .016, i*.025);
+      }
+      expect(a.pixels).toEqual(b.pixels);
+    }
+  }
+});

@@ -1,0 +1,76 @@
+// Lower envelope of squared distance parabolas, one scanline at a time.
+fn transform(mut grid: [f64], mut f: [f64], mut v: [u32], mut z: [f64], length: u64, lines: u64, step: u64, stride: u64, scale: f64) {
+    for line in 0..lines {
+        let offset = line*stride
+        // Constant scanlines are already their own lower envelope.
+        let first = grid[offset]
+        let uniform = for q in 1..length {
+            if grid[offset+q*step] != first { break false }
+        } else { true }
+        if uniform { continue }
+        v[0] = 0
+        z[0] = -1.0e20
+        z[1] = 1.0e20
+        f[0] = grid[offset]
+        let k: u64 = 0
+        for q in 1..length {
+            f[q] = grid[offset+q*step]
+            let s: f64 = 0.0
+            loop {
+                let r = v[k].to_u64()
+                s = (f[q]-f[r]+scale*(q*q-r*r).to_f64())/(2.0*scale*(q-r).to_f64())
+                if s > z[k] || k == 0 { break }
+                k -= 1
+            }
+            k += 1
+            v[k] = q.to_u32()
+            z[k] = s
+            z[k+1] = 1.0e20
+        }
+        k = 0
+        for q in 0..length {
+            while z[k+1] < q.to_f64() { k += 1 }
+            let r = v[k].to_u64()
+            let d = q.to_f64()-r.to_f64()
+            grid[offset+q*step] = f[r]+scale*d*d
+        }
+    }
+}
+
+fn blur(mut field: [f32], mut f: [f64], length: u64, lines: u64, step: u64, stride: u64) {
+    for line in 0..lines {
+        let o = line*stride
+        for i in 0..length { f[i] = field[o+i*step].to_f64() }
+        for i in 0..length {
+            let a = if i < 2 { 0 } else { i-2 }
+            let b = if i == 0 { 0 } else { i-1 }
+            let c = std.num.min(i+1,length-1)
+            let d = std.num.min(i+2,length-1)
+            field[o+i*step] = ((f[a]+4.0*f[b]+6.0*f[i]+4.0*f[c]+f[d])/16.0).to_f32()
+        }
+    }
+}
+
+@export("distance")
+pub fn distance(rgba: [u8], mut outer: [f64], mut inner: [f64], mut f: [f64], mut v: [u32], mut z: [f64], mut field: [f32], w: u64, h: u64, sx: f64, sy: f64) {
+    let mid = (sx+sy)/2.0
+    let spacing = mid*mid
+    for i in 0..field.len() {
+        let alpha = rgba[i*4+3]
+        let d = 0.5-alpha.to_f64()/255.0
+        outer[i] = if alpha == 0 { 1.0e20 } else if d > 0.0 { d*d*spacing } else { 0.0 }
+        inner[i] = if alpha == 255 { 1.0e20 } else if d < 0.0 { d*d*spacing } else { 0.0 }
+    }
+    transform(mut outer,mut f,mut v,mut z,h,w,w,1,sy*sy)
+    transform(mut outer,mut f,mut v,mut z,w,h,1,w,sx*sx)
+    transform(mut inner,mut f,mut v,mut z,h,w,w,1,sy*sy)
+    transform(mut inner,mut f,mut v,mut z,w,h,1,w,sx*sx)
+    for y in 0..h {
+        for x in 0..w {
+            let i = y*w+x
+            field[(h-1-y)*w+x] = (outer[i].sqrt()-inner[i].sqrt()).to_f32()
+        }
+    }
+    blur(mut field,mut f,w,h,1,w)
+    blur(mut field,mut f,h,w,w,1)
+}

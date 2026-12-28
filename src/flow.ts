@@ -1,11 +1,16 @@
+import { flowKernel } from "./kernels";
+
 // Semi-Lagrangian velocity advection followed by pressure projection.
 // Distances and velocities are measured in grid cells and cells/second.
-export function createFlow(w: number, h: number) {
+export function createFlow(w: number, h: number, useWasm = true) {
+  const kernel = useWasm ? flowKernel(w,h) : undefined;
   const field = () => new Float32Array(w * h);
-  const u = field(), v = field(), nextU = field(), nextV = field();
-  const pressure = field(), divergence = field();
-  const pixels = new Float32Array(w * h * 2);
-  const solid = new Uint8Array(w * h);
+  const u = kernel?.u ?? field(), v = kernel?.v ?? field();
+  const scratch = () => kernel ? new Float32Array(0) : field();
+  const nextU = scratch(), nextV = scratch();
+  const pressure = scratch(), divergence = scratch();
+  const pixels = kernel?.pixels ?? new Float32Array(w * h * 2);
+  const solid = kernel?.solid ?? new Uint8Array(w * h);
   const scale = Math.min(w, h);
   let angle = 0;
 
@@ -50,6 +55,7 @@ export function createFlow(w: number, h: number) {
   }
 
   function step(dt: number, time: number) {
+    if (kernel) return kernel.step(dt, time);
     const decay = Math.exp(-dt * .85);
     for (let j = 1; j < h-1; j++) {
       for (let i = 1; i < w-1; i++) {
@@ -110,5 +116,5 @@ export function createFlow(w: number, h: number) {
       }
     }
   }
-  return { pixels, step, stir, setObstacles };
+  return { accelerated: !!kernel, pixels, step, stir, setObstacles };
 }

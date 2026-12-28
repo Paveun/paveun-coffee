@@ -1,0 +1,3 @@
+*.wasm
+generated.ts
+bench.html
