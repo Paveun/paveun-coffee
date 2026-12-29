@@ -1,0 +1,29 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Install Blood and WebAssembly linker
+        run: |
+          brew install lld@22
+          echo "BLOOD_WASM_LD=$(brew --prefix lld@22)/bin/wasm-ld" >> "$GITHUB_ENV"
+          archive=blood-0.0.26-macos-arm64.tar.gz
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v0.0.26/$archive"
+          echo "d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028  $archive" | shasum -a 256 -c -
+          mkdir blood
+          tar -xzf "$archive" -C blood
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      - run: bun run blood:check
+      - run: bun test
+      - run: bun run check
+      - run: bun run build

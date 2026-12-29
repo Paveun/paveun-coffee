@@ -4,22 +4,15 @@ The lazy-loaded coffee chunk includes a precompiled module in src/waveBinary.ts.
 
 ## Rebuild after changing Blood sources
 
-Use Blood 0.0.25 and wasm-ld (tested with 22.1.8). Set BLOOD_WASM_LD to the absolute linker path if needed. From the repository root:
+The package pins Blood 0.0.26. With the Blood toolchain manager installed, run `blood toolchain install 0.0.26` once. Install wasm-ld 22.1.8 (`brew install lld@22` on macOS). Set BLOOD_WASM_LD to the absolute linker path if discovery fails.
 
-```sh
-cd experiments/waves
-blood test && blood check && blood lint &&
-  blood build waves --target wasm32-unknown-unknown --emit cdylib --release -o waves.wasm &&
-  bun embed.ts
-cd ../..
-bun test
-```
+From the repository root, run `bun run blood:build` to test, check, lint, compile and regenerate `src/waveBinary.ts`. Run `bun test` to compare the new kernels with TypeScript. Commit the generated file alongside kernel changes.
 
-Include the regenerated src/waveBinary.ts with kernel changes.
+`bun run blood:check` performs the same release build and compares the result with the committed module without rewriting it. CI runs this on pushes and pull requests. When upgrading Blood, update the package pin and the archive and checksum in `.github/workflows/verify.yml`.
 
 ## Benchmark
 
-After bun install, run `cd experiments/waves && bun prepare.ts` and open bench.html in a browser. Output is median milliseconds per simulated frame in [TypeScript, Blood] order. Regenerate after edits.
+After bun install, run `cd kernels/blood && bun prepare.ts` and open bench.html in a browser. Output is median milliseconds per simulated frame in [TypeScript, Blood] order. Regenerate after edits.
 
 | Workload | TypeScript ms | Blood ms |
 | --- | ---: | ---: |
